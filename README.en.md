@@ -1,0 +1,62 @@
+# Habit for NextTodo
+
+<!-- github -->
+[中文](README.md) · [Download](https://github.com/baceoog/nexttodo-habit/releases/latest/download/plugin.zip) · [Report an issue](https://github.com/baceoog/nexttodo-habit/issues)
+<!-- endgithub -->
+
+Track habits in [NextTodo](https://github.com/JunieXD/NextTodo). Each row is a habit and each column is a day. Read daily, run three times a week or water your plants every ten days.
+
+<!-- github -->
+![Desktop habit grid with daily check-ins](docs/desktop-en.png)
+
+| Check in | Review your month | Set a schedule |
+| --- | --- | --- |
+| ![Phone overview](docs/phone-en.png) | ![Habit details](docs/detail-en.png) | ![Habit editor](docs/editor-en.png) |
+
+Screenshots show fictional records in a simulated NextTodo theme.
+
+## Install
+
+Open **Settings → Plugins → Add plugin** in NextTodo. Paste `https://github.com/baceoog/nexttodo-habit` and confirm to receive updates from GitHub.
+
+Alternatively, choose **Install from file** and select the release asset `plugin.zip` without extracting it. File and GitHub installs use separate plugin IDs. Back up your records before switching sources. Data does not transfer automatically.
+<!-- endgithub -->
+
+## First check-in
+
+1. Choose **New habit**, enter a name, pick a color and set a schedule. Statistics start with your first record by default. You can backfill earlier dates.
+2. Tap today's cell to check in. Tap again to undo. Drag the ring to reorder habits or focus a habit and press Alt + Up/Down. The home panel shows pending habits for today.
+3. Select a habit to see the calendar. Select the month title to jump to a date. Right-click a date or use **Notes / skip** to edit a record. On a phone, choose **Edit check-ins** below the annual heatmap for larger cells.
+
+| Mark | Meaning |
+| --- | --- |
+| Solid check | Completed |
+| Hollow check | Rest day or target already met. No extra check-in counted. |
+| Circle / cross | Pending / missed |
+| Check with a plus / dash | Extra completion / skipped day |
+
+## Schedules and insights
+
+- **Daily or selected weekdays**. Run on Mondays, Wednesdays and Fridays. Rest days preserve your streak.
+- **Intervals**. A ten-day interval completed on the 1st covers the 2nd through the 10th. The next check-in is due on the 11th. Choose fixed intervals to keep the original schedule.
+- **Weekly goals**. Weeks run Monday through Sunday. Streaks count consecutive successful weeks.
+- **Numeric goals**. Set a unit and a minimum or maximum. Values support three decimal places.
+- **Review**. The ring shows recent consistency. Open a habit to see monthly success, the annual heatmap and up to five best streaks. Organize habits with groups, pauses and archiving.
+
+## Import and privacy
+
+Choose **Import habits** in plugin settings and select a complete Loop Habit Tracker CSV ZIP. Preview the list before importing. Existing names are skipped. Keep your original backup because CSV cannot represent every schedule. The plugin has no ZIP download option.
+
+Habit requests no extra permissions, reads no NextTodo tasks and contacts no third-party services. NextTodo stores your records and manages sync. Keep personal logs and backups out of public issues.
+
+Storage settings show usage and offer quarterly or manual compression. The most recent 30 days stay uncompressed. Older new entries are grouped by quarter. Compression does not encrypt records. If offline edits conflict, open the date and choose which version to keep.
+
+<!-- github -->
+## Development
+
+With Node.js 24, run `npm ci`, `npm test`, `npm run build` and `npm run check -- --strict`. The installer is `dist/plugin.zip`. Screenshots appear only on GitHub.
+<!-- endgithub -->
+
+## Credits and license
+
+Maintained by [baceoog](https://github.com/baceoog). Based on [vkboy/nexttodo-checkin-heatmap](https://github.com/vkboy/nexttodo-checkin-heatmap) 0.6.4. Interaction inspired by [Loop Habit Tracker](https://github.com/iSoron/uhabits). Compression by [fflate](https://github.com/101arrowz/fflate). MIT licensed.

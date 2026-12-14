@@ -1,0 +1,21 @@
+{
+  "name": "nexttodo-habit",
+  "author": "baceoog",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nexttodo-plugin dev",
+    "build": "tsc && nexttodo-plugin build && node package-docs.mjs",
+    "check": "nexttodo-plugin check",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@nexttodo/plugin": "^1.0.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.5"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  }
+}

@@ -1,0 +1,278 @@
+import { effective, unpack } from "./records";
+import { today } from "./date";
+import { revise, type Plan } from "./schedule";
+import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
+import { button, el, say, tr, week } from "./ui";
+
+export function editor(root: HTMLElement, exit: () => void, item?: Item) {
+  const prior = item ? effective(item, logOf(item.id)) : [];
+  const previous = prior.at(-1)?.plan;
+  let from = prior[0]?.from ?? today();
+  let color = item?.color ?? PALETTE[live().length % PALETTE.length];
+  let type = previous?.type ?? "daily";
+  const days = new Set(previous?.type === "weekdays" ? previous.days : [1, 3, 5, 7]);
+  const name = el("input");
+  name.maxLength = 200;
+  name.placeholder = tr("例如，健身", "e.g. Workout");
+  name.value = item?.name ?? "";
+  const card = el("section", "card form");
+  root.replaceChildren(card);
+  const head = el("div", "bar");
+  head.append(
+    button(tr("取消", "Cancel"), exit),
+    el("strong", "", item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit")),
+  );
+  function field(title: string, control: HTMLElement) {
+    card.append(el("h2", "", title), control);
+    control.setAttribute("aria-label", title);
+  }
+  card.append(head);
+  field(tr("习惯名称", "Habit name"), name);
+  const source = item && unpack(item);
+  const question = el("textarea");
+  if (source?.question) {
+    question.value = item?.question ?? source.question;
+    field(tr("Loop 提问", "Loop question"), question);
+  }
+  const description = el("textarea");
+  description.rows = 3;
+  description.placeholder = tr("可选，写下目标、步骤或打卡标准", "Optional goals, steps or criteria");
+  description.value = item?.description ?? source?.description ?? "";
+  field(tr("习惯描述", "Description"), description);
+  const palette = el("div");
+  function colors(c: string) {
+    color = c;
+    palette.style.setProperty("--c", c);
+    palette.replaceChildren(swatches(c, colors));
+  }
+  colors(color);
+  field(say().color, palette);
+  const group = el("input");
+  group.value = item?.group ?? "";
+  group.placeholder = tr("可选，例如健康", "Optional, e.g. Health");
+  field(tr("分组", "Group"), group);
+  const numeric = el("input");
+  numeric.type = "checkbox";
+  numeric.checked = !!item?.goal;
+  numeric.disabled = !!item && Object.keys(logOf(item.id)).length > 0;
+  const mode = el("label");
+  mode.append(numeric, tr("数值型习惯", "Numeric habit"));
+  const unit = el("input");
+  unit.placeholder = tr("单位，如分钟", "Unit");
+  unit.value = item?.goal?.unit ?? "";
+  const target = el("input");
+  target.type = "number";
+  target.min = "0";
+  target.step = "0.001";
+  target.value = String(item?.goal?.target ?? 1);
+  target.setAttribute("aria-label", tr("目标值", "Target"));
+  const max = el("input");
+  max.type = "checkbox";
+  max.checked = item?.goal?.max ?? false;
+  const condition = el("label");
+  condition.append(max, tr("不超过目标（默认至少）", "At most (default at least)"));
+  const goalBox = el("div", "form");
+  goalBox.append(target, unit, condition);
+  goalBox.hidden = !numeric.checked;
+  numeric.onchange = () => (goalBox.hidden = !numeric.checked);
+  card.append(mode, goalBox);
+  const types = el("div", "options");
+  const details = el("div", "options");
+  const number = el("input");
+  number.type = "number";
+  number.min = "1";
+  number.setAttribute("aria-label", tr("次数或天数", "Count or days"));
+  const rolling = el("input");
+  rolling.type = "checkbox";
+  rolling.checked = previous?.type !== "interval" || previous.rolling;
+  function renderOptions() {
+    types.replaceChildren();
+    details.replaceChildren();
+    const labels = {
+      daily: tr("每天", "Daily"),
+      weekdays: tr("指定星期", "Weekdays"),
+      interval: tr("每 N 天", "Interval"),
+      weekly: tr("每周 N 次", "Weekly goal"),
+    };
+    for (const key of Object.keys(labels) as Plan["type"][]) {
+      const b = button(labels[key], () => {
+        if (type !== key) {
+          type = key;
+          renderOptions();
+        }
+      });
+      b.setAttribute("aria-pressed", String(type === key));
+      types.append(b);
+    }
+    if (type === "weekdays") {
+      week().forEach((label, i) => {
+        const n = i + 1;
+        const b = button(label, () => {
+          if (days.has(n)) days.delete(n);
+          else days.add(n);
+          b.setAttribute("aria-pressed", String(days.has(n)));
+        });
+        b.setAttribute("aria-pressed", String(days.has(n)));
+        details.append(b);
+      });
+    } else if (type === "weekly" || type === "interval") {
+      const weekly = type === "weekly";
+      number.max = weekly ? "7" : "365";
+      number.value = String(
+        weekly
+          ? previous?.type === "weekly"
+            ? previous.target
+            : 3
+          : previous?.type === "interval"
+            ? previous.every
+            : 2,
+      );
+      details.append(
+        weekly ? tr("每周", "Weekly") : tr("每", "Every"),
+        number,
+        weekly ? tr("次", "times") : tr("天", "days"),
+      );
+      if (!weekly) {
+        const label = el("label");
+        label.append(rolling, tr("从上次完成日重新计时", "Restart after each check-in"));
+        details.append(label);
+      }
+    }
+  }
+  field(tr("重复计划", "Schedule"), types);
+  card.append(details);
+  renderOptions();
+  let automatic = item?.automatic ?? !item;
+  const autoText = () => tr("自动 · 从首次记录计算", "Auto · first record");
+  const start = button(automatic ? autoText() : from, async () => {
+    const date = await nt.ui.pickDate();
+    if (date && date <= today()) {
+      automatic = false;
+      start.textContent = from = date;
+    }
+  });
+  const starts = el("div", "options");
+  starts.append(
+    start,
+    button(tr("自动", "Auto"), () => {
+      automatic = true;
+      start.textContent = autoText();
+    }),
+  );
+  field(tr("统计起点（可选，始终允许补记）", "Statistics start (optional)"), starts);
+  if (item) card.append(el("div", "note", tr("更改计划仅从今天起生效。", "Schedule changes start today.")));
+  const error = el("div", "error");
+  error.setAttribute("role", "alert");
+  const save = button(
+    tr("保存", "Save"),
+    async () => {
+      const n = name.value.trim();
+      if (!n) return (error.textContent = tr("请填写名称", "Enter a name"));
+      if (live().some((i) => i.name === n && i.id !== item?.id))
+        return (error.textContent = tr("名称已存在", "Name already exists"));
+      if (type === "weekdays" && !days.size) return (error.textContent = tr("至少选择一天", "Select at least one day"));
+      const count = number.valueAsNumber;
+      if ((type === "weekly" || type === "interval") && (!Number.isInteger(count) || !number.validity.valid))
+        return (error.textContent = tr("请输入整数 1–", "Enter an integer 1–") + number.max);
+      const plan: Plan =
+        type === "weekdays"
+          ? { type, days: [...days].sort() }
+          : type === "weekly"
+            ? { type, target: count }
+            : type === "interval"
+              ? { type, every: count, rolling: rolling.checked }
+              : { type };
+      if (numeric.checked && (!target.validity.valid || !Number.isFinite(target.valueAsNumber)))
+        return (error.textContent = tr("请输入有效目标", "Invalid target"));
+      const opts = {
+        description: description.value,
+        ...(source?.question ? { question: question.value } : {}),
+        group: group.value.trim(),
+        automatic,
+        goal: numeric.checked ? { max: max.checked, unit: unit.value.trim(), target: target.valueAsNumber } : undefined,
+      };
+      if (previous?.type === "weekly" && plan.type === "weekly" && previous.period) plan.period = previous.period;
+      save.disabled = true;
+      try {
+        if (item) {
+          const latest = live().find((i) => i.id === item.id);
+          if (!latest || JSON.stringify(latest) !== JSON.stringify(item)) {
+            save.disabled = false;
+            return (error.textContent = tr(
+              "习惯已在其他页面更改，请取消后重新打开",
+              "Habit changed elsewhere. Cancel and reopen.",
+            ));
+          }
+          const rules = revise(prior, plan, today()).map((r) => ({ ...r }));
+          if (!automatic && from !== prior[0].from) {
+            if (rules[1] && from >= rules[1].from) throw Error("Overlapping rules");
+            rules[0] = { from, plan: rules[0].plan };
+          }
+          await updateItem(latest, {
+            name: n,
+            color,
+            rules,
+            ...opts,
+          });
+        } else await addItem(n, color, [{ from: automatic ? today() : from, plan }], opts);
+        exit();
+      } catch {
+        error.textContent = tr("保存失败，请重试", "Save failed. Try again.");
+        save.disabled = false;
+      }
+    },
+    "primary",
+  );
+  card.append(error, save);
+  if (item)
+    card.append(
+      button(
+        tr("删除习惯", "Delete habit"),
+        async () => {
+          if (
+            !(await nt.ui.confirm(
+              tr("删除后 7 天内可在插件设置恢复。确认删除？", "Delete habit? Restore in settings within 7 days."),
+            ))
+          )
+            return;
+          try {
+            await removeItem(item);
+            exit();
+          } catch {
+            error.textContent = tr("删除失败", "Delete failed");
+          }
+        },
+        "error",
+      ),
+    );
+  if (!item) name.focus();
+}
+
+function swatches(currentColor: string, pick: (c: string) => void) {
+  const box = el("div", "swatches");
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", say().color);
+  for (const c of PALETTE) {
+    const b = el("button", "swatch") as HTMLButtonElement;
+    b.type = "button";
+    b.style.setProperty("--c", colorVar(c));
+    b.setAttribute("aria-label", c);
+    b.setAttribute("aria-pressed", String(c === currentColor));
+    b.addEventListener("click", () => pick(c));
+    box.append(b);
+  }
+  // Any color: a round chip that opens the system picker, so it reads as one of the swatches.
+  const custom = currentColor.startsWith("#");
+  const resolved = getComputedStyle(document.documentElement).getPropertyValue(`--nt-${currentColor}`).trim();
+  const chip = el("label", "custom");
+  chip.setAttribute("aria-label", say().customColor);
+  chip.setAttribute("aria-pressed", String(custom));
+  chip.title = say().customColor;
+  const input = document.createElement("input");
+  input.type = "color";
+  input.value = custom ? currentColor : /^#[0-9a-f]{6}$/i.test(resolved) ? resolved : "#3b82f6";
+  input.addEventListener("change", () => pick(input.value.toLowerCase()));
+  chip.append(input);
+  box.append(chip);
+  return box;
+}

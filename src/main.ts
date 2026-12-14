@@ -1,0 +1,432 @@
+import { sortable } from "./sort";
+import { maintain } from "./archive";
+import "./style.css";
+import { drawAtMidnight, today } from "./date";
+import { editor } from "./editor";
+import { inksFor } from "./ink";
+import { level } from "./intensity";
+import { monthNav } from "./month-nav";
+import { monthWeeks } from "./month";
+import { shift, summary, weekday, type History, type Status } from "./schedule";
+import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
+import { effective, unpack } from "./records";
+import { journal, popup } from "./journal";
+import { insights } from "./insights";
+import { button, describe, el, mark, say, statusName, tr, week } from "./ui";
+
+const root = document.querySelector("main")!;
+let active = "",
+  editing = false,
+  filter = 0,
+  offset = 0;
+let picked: string | undefined;
+let month = today().slice(0, 7);
+let group = "";
+let archived = false;
+let recordMode = false;
+function edit(item?: Item) {
+  editing = true;
+  root.className = "";
+  editor(
+    root,
+    () => {
+      editing = false;
+      void load();
+    },
+    item,
+  );
+}
+function check(item: Item, d: string) {
+  const saving = toggle(item.id, d);
+  draw();
+  saving.catch(() => {
+    nt.ui.toast(tr("保存失败，请稍后重试", "Save failed. Try again later."));
+    draw();
+  });
+}
+function cell(item: Item, d: string, s: Status, editDay?: (date: string) => void) {
+  const entry = logOf(item.id)[d];
+  const conflict = conflicts.has(`d:${item.id}:${d}`);
+  const open = () => editDay ? editDay(d) : journal(item, d, draw);
+  const b = button(
+    "",
+    () => (conflict || editDay || item.goal || recordMode || entry?.note || s === "skip" || s === "inactive" ? open() : check(item, d)),
+    s,
+  );
+  b.dataset.date = d;
+  b.disabled = s === "future";
+  b.oncontextmenu = (event) => {
+    event.preventDefault();
+    if (!b.disabled) open();
+  };
+  b.title = [
+    item.name,
+    d,
+    statusName(s),
+    conflict && tr("有不同版本，点击选择", "Conflicting edits"),
+    entry?.value === undefined ? "" : entry.value + " " + item.goal?.unit,
+    entry?.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (conflict || entry?.note) b.classList.add("annotated");
+  b.setAttribute("aria-label", b.title);
+  b.setAttribute("aria-pressed", String(s === "done" || s === "extra"));
+  if (d === today()) b.classList.add("today");
+  return b;
+}
+function legend() {
+  const box = el("div", "key");
+  for (const s of ["done", "rest", "pending", "missed", "extra", "skip"] as const) {
+    const label = el("span", s);
+    label.append(mark(s), statusName(s));
+    box.append(label);
+  }
+  return box;
+}
+function ring(h: History) {
+  const e = el("i", "ring");
+  e.style.setProperty("--percent", h.strength + "%");
+  e.title = tr("习惯强度 ", "Strength ") + h.strength + "%";
+  return e;
+}
+
+function progress(h: History) {
+  return h.nextDue ? tr("下次 ", "Next ") + h.nextDue.slice(5).replace("-", "/") : h.progress;
+}
+
+function overview() {
+  root.className = "wide";
+  const all = live();
+  const hasArchived = all.some((item) => item.archived);
+  if (!hasArchived) archived = false;
+  const items = all.filter((item) => !!item.archived === archived);
+  if (group && !items.some((item) => item.group === group)) group = "";
+  const rows = items.filter((item) => !group || item.group === group).map((item) => ({ item, h: historyFor(item) }));
+  const now = today();
+  const pending = rows.filter((r) => r.h.status(now) === "pending");
+  const complete = rows.filter((r) => doneOf(r.item.id).has(now));
+  const bar = el("div", "bar");
+  const tools = el("div", "options");
+  if (hasArchived) {
+    tools.append(
+      button(archived ? tr("返回习惯", "Active habits") : tr("已归档", "Archived"), () => {
+        archived = !archived;
+        filter = 0;
+        group = "";
+        draw();
+      }),
+    );
+  }
+  tools.append(button(tr("＋ 新建习惯", "+ New habit"), () => edit(), "primary"));
+  bar.append(
+    el(
+      "div",
+      "note",
+      archived ? tr("已归档 ", "Archived ") + rows.length : tr("今日待打卡 ", "Pending today · ") + pending.length,
+    ),
+    tools,
+  );
+  root.append(bar);
+  if (!rows.length) {
+    root.append(
+      el(
+        "div",
+        "card empty",
+        archived
+          ? tr("暂无归档习惯", "No archived habits")
+          : tr("创建第一个习惯，选择适合自己的节奏。", "Create a habit and choose your own schedule."),
+      ),
+    );
+    return;
+  }
+  const tabs = el("div", "options");
+  const groups = [...new Set(items.map((item) => item.group).filter(Boolean))];
+  if (groups.length) {
+    const picker = button(group || tr("所有分组", "All groups"), async () => {
+      const value = await nt.ui.choose(
+        ["", ...groups].map((value) => ({ value: value!, label: value || tr("所有分组", "All groups") })),
+        { at: picker, value: group },
+      );
+      if (value !== null) {
+        group = value;
+        draw();
+      }
+    });
+    tabs.append(picker);
+  }
+  [tr("全部", "All"), tr("待打卡", "Pending"), tr("已完成", "Done")].forEach((label, i) => {
+    const b = button(label, () => {
+      filter = i;
+      draw();
+    });
+    b.setAttribute("aria-pressed", String(filter === i));
+    tabs.append(b);
+  });
+  const jump = button(
+    tr("回到今天", "Today"),
+    () => {
+      offset = 0;
+      draw();
+    },
+    "jump",
+  );
+  tabs.append(jump);
+  const scroll = el("div", "scroll");
+  const table = el("div", "matrix");
+  const labels = el("div", "labels");
+  const dates = Array.from({ length: 56 }, (_, i) => shift(now, -i));
+  const corner = el("div", "corner", tr("习惯 / 强度", "Habit / score"));
+  labels.append(corner);
+  for (const d of dates) {
+    const label = el("div", "date" + (d === now ? " today" : ""));
+    label.append(week()[weekday(d) - 1], el("b", "", d.slice(5).replace("-", "/")));
+    scroll.append(label);
+  }
+  const visible = [rows, pending, complete][filter];
+  for (const { item, h } of visible) {
+    const name = button(
+      "",
+      () => {
+        active = item.id;
+        picked = undefined;
+        month = today().slice(0, 7);
+        draw();
+      },
+      "habit",
+    );
+    const label = el("span", "");
+    const detail = [
+      h.strength + "%",
+      progress(h),
+      item.group,
+      item.pauses?.at(-1) && !item.pauses.at(-1)?.to ? tr("暂停中", "Paused") : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    label.append(el("b", "", item.name), el("small", "", detail));
+    name.title = item.name + " · " + detail;
+    const grip = el("span","grip");
+    grip.append(ring(h));
+    grip.title = tr("拖动排序 · Alt + ↑/↓","Drag to reorder · Alt + ↑/↓");
+    name.append(grip, label);
+    const color = colorVar(item.color);
+    name.style.setProperty("--c", color);
+    labels.append(name);
+    for (const d of dates) {
+      const s = h.status(d);
+      const b = cell(item, d, s);
+      b.style.setProperty("--c", color);
+      const value = logOf(item.id)[d]?.value;
+      if (value !== undefined) b.append(el("small", "amount", String(value)));
+      else b.append(mark(s));
+      scroll.append(b);
+    }
+  }
+  table.append(labels, scroll);
+  sortable(table, visible.map(row=>row.item), load);
+  root.append(tabs, table);
+  if (!visible.length) root.append(el("div", "empty", tr("此筛选下没有习惯", "No matching habits")));
+  root.append(legend());
+  scroll.scrollLeft = offset;
+  scroll.onscroll = () => {
+    offset = scroll.scrollLeft;
+  };
+}
+
+function calendar(item: Item, h: History, period: string, selected?: string, editDay?: (date: string) => void) {
+  const log = logOf(item.id);
+  const weekdays = el("div", "weekdays");
+  weekdays.append(...week().map((s) => el("span", "wd", s)));
+  const grid = el("div", "cal");
+  const ink = inksFor(item.color);
+  for (const d of monthWeeks(period).flat()) {
+    if (!d.startsWith(period)) {
+      grid.append(el("div", "day out"));
+      continue;
+    }
+    const s = h.status(d);
+    const b = cell(item, d, s, editDay);
+    b.textContent = String(Number(d.slice(8)));
+    b.classList.add("day");
+    if (d === selected) b.classList.add("picked");
+    if (s === "done" || s === "extra") {
+      const n = level(h.heat.get(d) ?? 0);
+      b.classList.add("l" + n);
+      b.style.color = ink[n];
+    }
+    if (h.covered(d)) {
+      b.classList.add("rest");
+      b.append(mark("rest"));
+      b.title = item.name + " · " + d + " · " + tr("计划休息", "Planned rest");
+      b.setAttribute("aria-label", b.title);
+    } else if (["rest", "missed", "extra", "skip"].includes(s)) b.append(mark(s));
+    if (log[d]?.value !== undefined) b.append(el("small", "amount", String(log[d].value)));
+    grid.append(b);
+  }
+  return [weekdays, grid];
+}
+
+function editCalendar(item: Item) {
+  const dialog = popup(tr("编辑打卡", "Edit check-ins"));
+  dialog.classList.add("calendar-editor");
+  dialog.style.setProperty("--c", colorVar(item.color));
+  const body = el("div");
+  dialog.append(body);
+  function render(period: string, selected?: string) {
+    const current = live().find((i) => i.id === item.id);
+    if (!current) return dialog.close();
+    const open = (date: string) => journal(current, date, () => {
+      draw();
+      render(period, date);
+    });
+    const h = historyFor(current);
+    body.replaceChildren(monthNav(period, render, h.nextDue), ...calendar(current, h, period, selected, open));
+  }
+  render(month, picked);
+  dialog.showModal();
+}
+
+function detail(item: Item) {
+  root.className = "";
+  const h = historyFor(item);
+  const checks = doneOf(item.id);
+  const log = logOf(item.id);
+  const source = unpack(item);
+  const rules = effective(item, log);
+  const plan = rules.at(-1)!.plan;
+  const stats = summary(h, month, checks);
+  const bar = el("div", "bar");
+  bar.append(
+    button(tr("‹ 全部习惯", "‹ Habits"), () => {
+      active = "";
+      recordMode = false;
+      draw();
+    }),
+    button(tr("编辑", "Edit"), () => edit(item)),
+  );
+  const card = el("section", "card");
+  card.style.setProperty("--c", colorVar(item.color));
+  const top = el("div", "profile");
+  const label = el("div");
+  label.append(el("strong", "", item.name), el("div", "note", [describe(plan), progress(h)].filter(Boolean).join(" · ")));
+  top.append(label);
+  const metrics = el("div", "metrics");
+  const weeks = plan.type === "weekly";
+  for (const [title, value] of [
+    [tr("实际打卡", "Check-ins"), stats.actual],
+    [tr("计划达标率", "Success"), stats.rate],
+    [weeks ? tr("连续周数", "Weeks") : tr("连续次数", "Streak"), h.streak],
+    [weeks ? tr("最长周数", "Best weeks") : tr("最长次数", "Best"), h.best],
+  ] as const) {
+    const metric = el("div", "note", title);
+    metric.append(el("b", "", String(value)));
+    metrics.append(metric);
+  }
+  const nav = monthNav(month, (target, date) => {
+    month = target;
+    picked = date;
+    draw();
+    root.querySelector<HTMLElement>(".day.picked")?.scrollIntoView({ block: "nearest" });
+  }, h.nextDue);
+  const [weekdays, grid] = calendar(item, h, month, picked);
+  const footer = el("div", "cfoot", tr("达标 / 已结算 ", "Met / settled ") + stats.hits + "/" + stats.total);
+  const scale = el("div", "legend");
+  scale.append(say().sparse, ...[0, 1, 2, 3, 4].map((n) => el("i", "sq l" + n)), say().dense);
+  footer.append(scale);
+  const mode = button(tr("备注 / 请假", "Notes / skip"), () => {
+    recordMode = !recordMode;
+    draw();
+  });
+  mode.setAttribute("aria-pressed", String(recordMode));
+  const actions = el("div", "options management");
+  const paused = item.pauses?.at(-1) && !item.pauses.at(-1)?.to;
+  async function change(patch: Partial<Item>) {
+    try {
+      await updateItem(item, patch);
+      await load();
+    } catch {
+      nt.ui.toast(tr("保存失败", "Save failed"));
+    }
+  }
+  actions.append(
+    mode,
+    button(paused ? tr("恢复习惯", "Resume") : tr("暂停习惯", "Pause"), () => {
+      const pauses = [...(item.pauses ?? [])];
+      if (paused) {
+        const last = pauses.pop()!;
+        if (last.from < today()) pauses.push({ ...last, to: shift(today(), -1) });
+      } else pauses.push({ from: today() });
+      return change({ pauses });
+    }),
+    button(item.archived ? tr("取消归档", "Unarchive") : tr("归档", "Archive"), async () => {
+      await change({ archived: !item.archived });
+      active = "";
+      archived = false;
+      draw();
+    }),
+  );
+  card.append(top);
+  if (item.goal)
+    card.append(el("div", "note", (item.goal.max ? "≤ " : "≥ ") + item.goal.target + " " + item.goal.unit));
+  card.append(metrics, nav, weekdays, grid, footer, actions);
+  if (recordMode)
+    card.append(
+      el(
+        "p",
+        "note",
+        tr("点击日期编辑记录，再次点「备注 / 请假」退出。", "Select a date to edit. Tap Notes / skip again to exit."),
+      ),
+    );
+  root.append(bar, card, legend());
+  const notes = Object.entries(log)
+    .filter(([date, entry]) => date.startsWith(month) && entry.note)
+    .sort(([left], [right]) => right.localeCompare(left));
+  if (notes.length) {
+    const list = el("section", "card notes");
+    list.append(el("strong", "", tr("本月备注", "Monthly notes")));
+    for (const [date, entry] of notes) list.append(button(date + " · " + entry.note, () => journal(item, date, draw)));
+    root.append(list);
+  }
+  const statsCard = insights(month.slice(0, 4), h, (date) => {
+    month = date.slice(0, 7);
+    picked = date;
+    draw();
+    root.querySelector(".day.picked")?.scrollIntoView({ block: "center" });
+  }, () => editCalendar(item));
+  statsCard.style.setProperty("--c", colorVar(item.color));
+  root.append(statsCard);
+  const text = [item.question ?? source.question, item.description ?? source.description].filter(Boolean).join("\n");
+  if (text) root.append(el("div", "card source-text", text));
+}
+
+function draw() {
+  drawAtMidnight(draw);
+  if (editing) return;
+  const top = document.documentElement.scrollTop;
+  const y = root.querySelector(".matrix")?.scrollTop ?? 0;
+  root.replaceChildren();
+  const item = live().find((i) => i.id === active);
+  if (item) detail(item);
+  else {
+    active = "";
+    overview();
+  }
+  const matrix = root.querySelector(".matrix");
+  if (matrix) matrix.scrollTop = y;
+  document.documentElement.scrollTop = top;
+}
+async function load() {
+  await read();
+  draw();
+}
+let refresh = 0;
+nt.on("data", () => {
+  clearTimeout(refresh);
+  refresh = window.setTimeout(()=>void load(),100);
+});
+nt.on("context", draw);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void load().then(() => maintain());
+});
+void load().then(() => maintain());

@@ -1,0 +1,810 @@
+[hidden] {
+  display: none !important;
+}
+
+/* The page is ours alone: padding must not widen it past the viewport on a phone. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: var(--nt-space);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Card: title and pills on top, calendar in the middle, rate and legend below. */
+.card {
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--nt-group);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.swatch,
+.custom {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.swatch {
+  cursor: pointer;
+}
+
+.swatch::after,
+.custom::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.swatch[aria-pressed="true"]::after,
+.custom[aria-pressed="true"]::after {
+  inset: 4px;
+  box-shadow:
+    0 0 0 2px var(--nt-surface-container),
+    0 0 0 4px var(--c, var(--nt-text));
+}
+
+/* Any color: a round rainbow chip that opens the system picker, so it reads as one more swatch. */
+.custom {
+  cursor: pointer;
+}
+
+.custom::after {
+  background: conic-gradient(
+    var(--nt-chart-4),
+    var(--nt-chart-3),
+    var(--nt-chart-2),
+    var(--nt-chart-1),
+    var(--nt-chart-5),
+    var(--nt-chart-4)
+  );
+}
+
+.custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  vertical-align: middle;
+}
+
+.weekdays,
+.cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.weekdays {
+  margin-bottom: 6px;
+}
+
+.wd {
+  padding: 4px 0;
+  text-align: center;
+  font-size: 0.9em;
+  color: var(--nt-text-variant);
+}
+
+/* One row: seven equal columns; the cells take the column's width, never more.
+   `aspect-ratio` alone would let the floor height dictate the width, which pushes the cells out of
+   their tracks on a phone and makes neighbours overlap, so the width is pinned to the track. */
+.day {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.4;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--nt-surface-container);
+  color: var(--nt-text);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Days outside the month stay as empty outlines, so the grid keeps its shape. */
+.day.out {
+  background: none;
+  outline: 1px dashed var(--nt-outline-variant);
+  outline-offset: -1px;
+}
+
+.day.l1,
+.day.l2,
+.day.l3,
+.day.l4 {
+  color: var(--nt-text);
+  font-weight: 600;
+}
+
+/* Sparse to dense, the shades the cells themselves use. */
+.day.l1,
+.sq.l1 {
+  background: color-mix(in srgb, var(--c) 28%, var(--nt-surface));
+}
+
+.day.l2,
+.sq.l2 {
+  background: color-mix(in srgb, var(--c) 50%, var(--nt-surface));
+}
+
+.day.l3,
+.sq.l3 {
+  background: color-mix(in srgb, var(--c) 74%, var(--nt-surface));
+}
+
+.day.l4,
+.sq.l4 {
+  background: var(--c);
+}
+
+/* Today and the last tapped day must read on any fill, so both rings are drawn in the ink the cell
+   already uses rather than in a theme color that can vanish into a pale cell. */
+.day.today {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.cal .day.picked {
+  outline: 2px solid var(--nt-primary);
+  outline-offset: 1px;
+}
+
+.cfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--nt-text-variant);
+}
+
+/* When the row runs out of room the legend drops to its own line, still right. */
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sq {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--nt-surface-container);
+}
+
+/* Settings page: headings and cards, the shapes the host does not draw for us. */
+h2 {
+  margin: 10px 4px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nt-text-variant);
+}
+
+.group {
+  padding: 4px 14px;
+  border-radius: 16px;
+  background: var(--nt-group);
+}
+
+/* Rows inside one card are separated by a hairline instead of a gap, so the card reads as one block. */
+.group nt-row + nt-row {
+  box-shadow: inset 0 1px 0 var(--nt-outline-variant);
+}
+
+.rname {
+  display: inline-flex;
+  align-items: center;
+}
+
+.rname .dot {
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+}
+
+.note {
+  font-size: 13px;
+  color: var(--nt-text-variant);
+}
+
+@media (pointer: coarse) {
+  .day {
+    min-height: 44px;
+  }
+}
+button,
+input {
+  font: inherit;
+  color: var(--nt-text);
+}
+button {
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+  border: none;
+  background: none;
+  border-radius: var(--nt-radius-small);
+  padding: 0 12px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+button:enabled:hover {
+  background-color: var(--nt-press);
+}
+button.primary {
+  color: var(--nt-on-primary);
+  background: var(--nt-primary);
+  padding: 0 18px;
+  border-radius: 24px;
+  font-weight: 600;
+}
+button.primary:hover {
+  background: var(--nt-primary);
+  filter: brightness(0.95);
+}
+strong {
+  font-size: 1.25em;
+  overflow-wrap: anywhere;
+}
+.bar,
+.profile,
+.options,
+.key,
+.key span,
+.form label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.wide {
+  max-width: 1540px;
+  height: 100dvh;
+  gap: 14px;
+}
+.options,
+.key {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.options button {
+  padding: 0 10px;
+  color: var(--nt-text-variant);
+}
+.options button[aria-pressed="true"] {
+  color: var(--nt-primary);
+  background: var(--nt-primary-container);
+  font-weight: 600;
+}
+.options .jump {
+  margin-left: auto;
+  color: var(--nt-primary);
+}
+.matrix {
+  container-type: inline-size;
+  display: flex;
+  /* Both grids must keep their full height so only their parent scrolls vertically. */
+  align-items: flex-start;
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-height: calc(var(--header-height) + var(--row-height));
+  border-radius: var(--nt-radius);
+  --left: clamp(116px, 36cqw, 230px);
+  --column: clamp(44px, calc((100cqw - var(--left)) / 5), 60px);
+  --header-height: max(54px, 3.2em);
+  --row-height: max(64px, 4em);
+  background: var(--nt-group);
+}
+/* Keep scrolling content outside translucent labels, even on wallpaper themes. */
+.matrix > .labels,
+.matrix > .scroll {
+  display: grid;
+  grid-template-rows: var(--header-height);
+  grid-auto-rows: var(--row-height);
+  align-content: start;
+  min-width: 0;
+}
+.matrix > .labels {
+  flex: 0 0 var(--left);
+  grid-template-columns: minmax(0, 1fr);
+}
+.matrix > .scroll {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  grid-template-columns: repeat(56, var(--column));
+}
+.matrix > * > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  border-bottom: 1px solid var(--nt-outline-variant);
+  padding: 0;
+}
+.matrix .habit {
+  background: var(--nt-surface-container);
+  gap: 10px;
+  padding: 6px 10px;
+  justify-content: start;
+  text-align: left;
+}
+.matrix .habit:hover {
+  background: var(--nt-surface-container);
+}
+.habit span {
+  min-width: 0;
+}
+.habit b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--c) 70%, var(--nt-text));
+}
+.habit small {
+  color: var(--nt-text-variant);
+  font-variant-numeric: tabular-nums;
+}
+.ring {
+  display: inline-block;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: conic-gradient(var(--c) var(--percent), var(--nt-outline-variant) 0);
+  position: relative;
+}
+.matrix .date,
+.matrix .corner {
+  font-size: 0.8em;
+  color: var(--nt-text-variant);
+  background: var(--nt-surface-container);
+  flex-direction: column;
+  gap: 3px;
+}
+.matrix .date.today {
+  color: var(--nt-primary);
+  background: var(--nt-primary-container);
+}
+.matrix button.today {
+  background: color-mix(in srgb, var(--nt-primary) 7%, transparent);
+}
+.matrix svg {
+  width: 23px;
+  height: 23px;
+}
+.matrix .done,
+.matrix .extra,
+.matrix .rest {
+  color: color-mix(in srgb, var(--c) 82%, var(--nt-text));
+}
+.matrix .rest svg {
+  opacity: 0.78;
+}
+.matrix .missed,
+.matrix .pending {
+  color: var(--nt-outline);
+}
+.missed svg {
+  opacity: 0.6;
+}
+.key {
+  justify-content: center;
+  gap: 6px 18px;
+  color: var(--nt-text-variant);
+  font-size: 0.8em;
+}
+.key span {
+  gap: 4px;
+}
+.key svg {
+  width: 16px;
+  height: 16px;
+}
+.profile {
+  gap: 14px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  text-align: center;
+  margin: 20px 0 8px;
+}
+.metrics b {
+  display: block;
+  font-size: 1.5em;
+  color: var(--nt-text);
+  margin-top: 5px;
+}
+.arrow {
+  font-size: 1.6em;
+}
+.day {
+  min-height: 44px;
+  min-width: 0;
+}
+.day svg {
+  width: 13px;
+  height: 13px;
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+}
+.day.rest {
+  background: none;
+  outline: 1px solid var(--nt-outline-variant);
+  outline-offset: -1px;
+  color: var(--nt-text-variant);
+}
+.day.rest svg {
+  color: var(--c);
+}
+.day.future.rest {
+  opacity: 0.8;
+}
+.day.missed svg {
+  color: var(--nt-error);
+}
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.form textarea {
+  font: inherit;
+  color: var(--nt-text);
+  resize: vertical;
+  min-width: 0;
+}
+.form textarea,
+.form input:not([type="color"], [type="checkbox"]) {
+  background: var(--nt-surface-container);
+  padding: 10px;
+  border-radius: var(--nt-radius-small);
+  min-height: 44px;
+  border: 1px solid var(--nt-outline-variant);
+}
+.form input[type="number"] {
+  width: 5em;
+}
+.form label {
+  min-height: 44px;
+}
+.form .options label {
+  width: 100%;
+}
+.custom::after {
+  pointer-events: none;
+}
+.error {
+  color: var(--nt-error);
+}
+.empty {
+  padding: 36px 14px;
+  text-align: center;
+  color: var(--nt-text-variant);
+}
+/* Desktop matrix shares the host title inset. Keep narrow layouts compact. */
+@media (min-width: 561px) {
+  .wide {
+    padding-inline: clamp(20px, 3.25vw, 30px);
+    padding-bottom: 28px;
+    gap: 18px;
+  }
+  .wide .matrix,
+  .wide .scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--nt-outline) var(--nt-surface-container);
+  }
+  .matrix {
+    --left: clamp(160px, 25cqw, 230px);
+    --column: 64px;
+    --header-height: max(62px, 3.5em);
+    --row-height: max(76px, 4.5em);
+  }
+  @supports (width: calc(100px / round(down, 100px / 10px, 1))) {
+    .matrix {
+      --available: calc(100cqw - var(--left));
+      --column: calc(var(--available) / round(down, (100cqw - var(--left)) / 62px, 1));
+    }
+  }
+  .matrix .date,
+  .matrix .corner {
+    gap: 5px;
+  }
+  .matrix .habit {
+    padding: 10px 18px;
+    gap: 14px;
+  }
+  .habit small {
+    display: block;
+    margin-top: 4px;
+  }
+  .wide .key {
+    gap: 10px 24px;
+  }
+}
+@media (max-width: 560px) {
+  main {
+    padding: 8px;
+  }
+  .card {
+    padding: 12px 8px;
+  }
+  .cal,
+  .weekdays {
+    gap: 3px;
+  }
+  .matrix .habit {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .options button {
+    padding: 0 8px;
+    font-size: 0.9em;
+  }
+  .key {
+    gap: 4px 10px;
+  }
+}
+.ring::after {
+  content: "";
+  position: absolute;
+  inset: 19%;
+  background: var(--nt-surface-container);
+  border-radius: 50%;
+}
+
+@container (max-width: 344px) {
+  .matrix > .scroll {
+    --column: calc((100cqw - var(--left)) / 4);
+  }
+}
+@container (max-width: 291px) {
+  .matrix > .scroll {
+    --column: max(44px, calc((100cqw - var(--left)) / 3));
+  }
+}
+@media (max-width: 370px) {
+  .day {
+    min-width: 0;
+  }
+  .cal {
+    gap: 1px;
+  }
+}
+
+.month-picker {
+  position: fixed;
+  margin: 0 auto;
+  width: min(332px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 16px);
+  padding: 12px;
+  color: var(--nt-text);
+  border: 1px solid var(--nt-outline-variant);
+  border-radius: var(--nt-radius);
+  background: var(--nt-surface);
+  box-shadow: 0 8px 32px color-mix(in srgb, var(--nt-text) 14%, transparent);
+}
+.month-picker::backdrop {
+  background: color-mix(in srgb, var(--nt-surface) 12%, transparent);
+}
+.month-picker .bar:last-child {
+  border-top: 1px solid var(--nt-outline-variant);
+  margin-top: 10px;
+  padding-top: 6px;
+}
+.month-picker .bar:last-child button {
+  flex: 1;
+  color: var(--nt-primary);
+}
+.month-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.month-options button {
+  padding: 0;
+}
+.month-options [aria-current] {
+  outline: 1px solid var(--nt-primary);
+  outline-offset: -1px;
+}
+.month-options button[aria-pressed="true"] {
+  background: var(--nt-primary);
+  color: var(--nt-on-primary);
+}
+.options button.primary {
+  color: var(--nt-on-primary);
+  padding-inline: 16px;
+}
+.habit small,
+.amount {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.annotated {
+  position: relative;
+}
+.annotated::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.matrix .skip {
+  color: var(--nt-outline);
+}
+.day.inactive {
+  color: var(--nt-text-variant);
+  background: none;
+}
+.management {
+  margin-top: 14px;
+  justify-content: space-between;
+  border-top: 1px solid var(--nt-outline-variant);
+  padding-top: 8px;
+}
+.insights,
+.notes,
+.preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.notes button,
+.source-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.annual-scroll {
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.annual {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(9px, 1fr);
+  gap: 2px;
+  min-width: 592px;
+}
+.annual .sq {
+  padding: 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 2px;
+}
+.annual .leave {
+  outline: 1px solid var(--nt-outline);
+  outline-offset: -1px;
+}
+.runs-title { margin-top: 12px; }
+.run {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: .85em;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 0;
+  text-align: left;
+}
+.run b { white-space: nowrap; }
+.run small { color: var(--nt-text-variant); }
+.run i {
+  grid-column: 1/-1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--c);
+}
+.habit .grip .ring { pointer-events:none; }
+.habit .grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 48px;
+  margin-inline: -7px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.habit.dragging { opacity: .55; }
+.habit.before { box-shadow: inset 0 3px var(--nt-primary); }
+.habit.after { box-shadow: inset 0 -3px var(--nt-primary); }
+.edit-calendar {
+  color: var(--nt-primary);
+  background: var(--nt-surface-container);
+  font-weight: 600;
+}
+.journal.calendar-editor {
+  width: min(480px, 100%);
+  max-width: 100%;
+  padding: 12px 6px;
+}
+.calendar-editor .journal-head {
+  padding-inline: 8px;
+}
+.calendar-editor .cal {
+  gap: 3px;
+}
+.calendar-editor .cal .day {
+  padding: 0;
+  min-height: 52px;
+  font-size: 1em;
+}
+@media (max-width: 342px) {
+  .journal.calendar-editor {
+    padding-inline: 1px;
+  }
+  .calendar-editor .cal {
+    gap: 1px;
+  }
+}

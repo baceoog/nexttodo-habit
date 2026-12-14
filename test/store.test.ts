@@ -1,0 +1,81 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  moveItem,
+  addItem,
+  doneOf,
+  live,
+  read,
+  removeItem,
+  restoreItem,
+  toggle,
+  trashed,
+  updateItem,
+} from "../src/store.ts";
+
+test("schedule survives persistence, synchronization, rename, trash and restore", async () => {
+  const db = new Map<string, unknown>();
+  const rules = [{ from: "2026-12-07", plan: { type: "weekdays" as const, days: [1, 3, 5, 7] } }];
+  let failed = false;
+  Object.assign(globalThis, {
+    nt: {
+      id: async () => "id",
+      storage: {
+        keys: async () => [...db.keys()],
+        get: async (k: string) => structuredClone(db.get(k)),
+        set: async (k: string, v: unknown) => {
+          if (failed) throw Error("offline");
+          db.set(k, structuredClone(v));
+        },
+        remove: async (k: string) => {
+          if (failed) throw Error("offline");
+          db.delete(k);
+        },
+      },
+    },
+  });
+  await addItem("gym", "chart-1", rules);
+  await toggle("id", "2026-12-07");
+  await read();
+  assert.equal(db.size, 2);
+  assert.deepEqual(live()[0].rules, rules);
+  await updateItem(live()[0], { name: "Workout" });
+  await removeItem(live()[0]);
+  await read();
+  assert.equal(live().length, 0);
+  await restoreItem(trashed()[0]);
+  await read();
+  assert.deepEqual(live()[0].rules, rules);
+  assert.equal(live()[0].name, "Workout");
+  assert.equal(doneOf("id").has("2026-12-07"), true);
+  db.set("c:id:2026-12-09", true);
+  await read();
+  assert.equal(doneOf("id").has("2026-12-09"), true);
+  failed = true;
+  await assert.rejects(toggle("id", "2026-12-09"));
+  assert.equal(doneOf("id").has("2026-12-09"), true);
+  await assert.rejects(toggle("id", "2026-12-11"));
+  assert.equal(doneOf("id").has("2026-12-11"), false);
+});
+test("dragging between equal ranks survives reload and keeps metadata intact", async () => {
+  const db = new Map<string, unknown>();
+  for (let i = 0; i < 4; i++) db.set("item:" + i, { createdAt: i, name: String(i), order: 1, color: "chart-1" });
+  const before = structuredClone([...db.values()]);
+  Object.assign(globalThis, {
+    nt: {
+      storage: {
+        keys: async () => [...db.keys()],
+        get: async (k: string) => db.get(k),
+        set: async (k: string, v: unknown) => db.set(k, v),
+      },
+    },
+  });
+  await read();
+  await moveItem(live()[3], live()[1], false);
+  await read();
+  assert.deepEqual(
+    live().map((i) => i.name),
+    ["0", "3", "1", "2"],
+  );
+  assert.deepEqual([...db.values()].slice(0, 4), before);
+});

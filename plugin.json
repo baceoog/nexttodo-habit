@@ -1,0 +1,46 @@
+{
+  "name": {
+    "zh": "习惯",
+    "en": "Habit"
+  },
+  "description": {
+    "zh": "轻量习惯追踪，支持灵活计划、自动休息日、热力图、连续记录、历史压缩和 Loop 数据导入",
+    "en": "Lightweight habit tracking with flexible schedules, rest days, heatmaps, streaks, history compression and Loop import"
+  },
+  "author": {
+    "name": "baceoog",
+    "url": "https://github.com/baceoog"
+  },
+  "homepage": "https://github.com/baceoog/nexttodo-habit",
+  "license": "MIT",
+  "version": "2.3.6",
+  "api": "1.0",
+  "categories": [
+    "habit",
+    "stats"
+  ],
+  "icon": "icon.svg",
+  "screens": [
+    "phone",
+    "computer"
+  ],
+  "pages": [
+    {
+      "id": "heatmap",
+      "title": {
+        "zh": "习惯",
+        "en": "Habit"
+      },
+      "icon": "icon.svg",
+      "file": "index.html"
+    }
+  ],
+  "panels": [
+    {
+      "id": "today",
+      "at": "next",
+      "file": "panel.html"
+    }
+  ],
+  "settings": "settings.html"
+}
