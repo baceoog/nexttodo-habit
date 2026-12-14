@@ -36,7 +36,9 @@ Alternatively, choose **Install from file** and select the release asset `plugin
 
 1. Choose **New habit**, enter a name, pick a color and set a schedule. Statistics start with your first record by default. You can backfill earlier dates.
 2. Tap today's cell to check in. Tap again to undo. Drag the ring to reorder habits or focus a habit and press Alt + Up/Down. The home panel lists today's pending habits or shows “Nothing pending today”.
-3. Select a habit to see the calendar. Select the month title to jump to a date. Right-click a date or use **Notes / skip** to edit a record. On a phone, choose **Edit check-ins** below the annual heatmap for larger cells.
+3. Select a habit to see the calendar. Select the month title to open NextTodo’s date picker. Right-click a date or use **Notes / skip** to edit a record. On a phone, choose **Edit check-ins** below the annual heatmap for larger cells.
+
+Open **Settings → Help → Check-in symbols** in the plugin for the full key.
 
 | Mark | Meaning |
 | --- | --- |

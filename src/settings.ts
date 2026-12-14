@@ -1,7 +1,7 @@
 import { maintain, due, bytes, type Batch, type Schedule } from "./archive";
 import "./style.css";
 import { importLoop } from "./transfer";
-import { button, tr } from "./ui";
+import { button, mark, statusName, tr } from "./ui";
 import { colorVar, daysLeft, live, read, restoreItem, tidy, trashed } from "./store";
 
 const TEXT = {
@@ -102,6 +102,32 @@ async function storageInfo(group: HTMLElement) {
   );
 }
 
+function markGuide() {
+  const guide = document.createElement("details");
+  guide.className = "group mark-guide";
+  guide.open = !!box.querySelector(".mark-guide[open]");
+  guide.append(el("summary", "", tr("打卡标记说明", "Check-in symbols")));
+  const meanings = {
+    done: tr("按计划完成了打卡。", "You met the scheduled goal."),
+    rest: tr("之前的打卡已覆盖这一天，不增加实际打卡次数。", "Earlier check-ins cover this day. It adds no check-in."),
+    pending: tr("当前计划还未完成。", "The current goal is still open."),
+    missed: tr("到期时未完成计划。", "The goal was not met by the deadline."),
+    extra: tr("计划外或超出目标次数的打卡。", "A check-in outside the schedule or beyond the target."),
+    skip: tr("请假或暂停期间跳过，不计漏打。", "Skipped or paused days do not count as misses."),
+    off: tr("空白格表示当天没有安排，也没有自动达标。", "A blank cell can mean an unscheduled day without coverage."),
+  };
+  for (const state of Object.keys(meanings) as (keyof typeof meanings)[]) {
+    const line = el("div", "mark-row");
+    const icon = mark(state);
+    icon.classList.add(state);
+    const text = el("div", "", statusName(state));
+    text.append(el("div", "note", meanings[state]));
+    line.append(icon, text);
+    guide.append(line);
+  }
+  return guide;
+}
+
 function draw() {
   const t = say();
   const trash = el("div", "group");
@@ -134,6 +160,8 @@ function draw() {
     stats,
     el("h2", "", tr("存储管理", "Storage")),
     storage,
+    el("h2", "", tr("使用说明", "Help")),
+    markGuide(),
     el("h2", "", t.trash),
     trash,
   );

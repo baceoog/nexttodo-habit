@@ -6,8 +6,6 @@ export const week = () => (zh() ? [..."一二三四五六日"] : ["M", "Tu", "W"
 export const say = () => ({
   color: tr("颜色", "Color"),
   customColor: tr("自定义颜色", "Custom color"),
-  sparse: tr("少", "Less"),
-  dense: tr("多", "More"),
 });
 export function describe(plan: Plan) {
   switch (plan.type) {

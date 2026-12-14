@@ -22,7 +22,6 @@ main {
   gap: 12px;
 }
 
-/* Card: title and pills on top, calendar in the middle, rate and legend below. */
 .card {
   padding: 20px;
   border-radius: 16px;
@@ -192,25 +191,6 @@ main {
   outline-offset: 1px;
 }
 
-.cfoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 8px;
-  margin-top: 16px;
-  font-size: 13px;
-  color: var(--nt-text-variant);
-}
-
-/* When the row runs out of room the legend drops to its own line, still right. */
-.legend {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .sq {
   width: 18px;
   height: 18px;
@@ -297,8 +277,6 @@ strong {
 .bar,
 .profile,
 .options,
-.key,
-.key span,
 .form label {
   display: flex;
   align-items: center;
@@ -313,8 +291,7 @@ strong {
   height: 100dvh;
   gap: 14px;
 }
-.options,
-.key {
+.options {
   flex-wrap: wrap;
   gap: 4px;
 }
@@ -440,18 +417,26 @@ strong {
 .missed svg {
   opacity: 0.6;
 }
-.key {
-  justify-content: center;
-  gap: 6px 18px;
-  color: var(--nt-text-variant);
-  font-size: 0.8em;
+.mark-guide summary {
+  cursor: pointer;
+  padding: 12px 0;
 }
-.key span {
-  gap: 4px;
+.mark-row {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--nt-outline-variant);
 }
-.key svg {
-  width: 16px;
-  height: 16px;
+.mark-row svg {
+  width: 22px;
+  height: 22px;
+  color: var(--nt-primary);
+}
+.mark-row .missed { color: var(--nt-error); }
+.mark-row .off {
+  border: 1px solid var(--nt-outline-variant);
+  border-radius: 5px;
 }
 .profile {
   gap: 14px;
@@ -476,12 +461,30 @@ strong {
   min-height: 44px;
   min-width: 0;
 }
+.cal {
+  container-type: inline-size;
+}
 .day svg {
-  width: 13px;
-  height: 13px;
+  width: 18px;
+  height: 18px;
   position: absolute;
-  right: 2px;
-  bottom: 1px;
+  right: 4px;
+  bottom: 3px;
+  pointer-events: none;
+}
+@container (max-width: 440px) {
+  .day svg {
+    width: 16px;
+    height: 16px;
+    right: 2px;
+    bottom: 1px;
+  }
+  .day:has(svg) {
+    padding-bottom: 6px;
+  }
+  .day:has(svg) .amount {
+    max-width: calc(100% - 16px);
+  }
 }
 .day.rest {
   background: none;
@@ -490,13 +493,21 @@ strong {
   color: var(--nt-text-variant);
 }
 .day.rest svg {
-  color: var(--c);
+  color: color-mix(in srgb, var(--c) 72%, var(--nt-text));
+}
+.day.rest path {
+  stroke-width: 2;
 }
 .day.future.rest {
   opacity: 0.8;
 }
 .day.missed svg {
   color: var(--nt-error);
+  opacity: 1;
+}
+.day.missed path {
+  transform-origin: center;
+  transform: scale(1.55);
 }
 .form {
   display: grid;
@@ -573,9 +584,6 @@ strong {
     display: block;
     margin-top: 4px;
   }
-  .wide .key {
-    gap: 10px 24px;
-  }
 }
 @media (max-width: 560px) {
   main {
@@ -595,9 +603,6 @@ strong {
   .options button {
     padding: 0 8px;
     font-size: 0.9em;
-  }
-  .key {
-    gap: 4px 10px;
   }
 }
 .ring::after {
@@ -627,48 +632,6 @@ strong {
   }
 }
 
-.month-picker {
-  position: fixed;
-  margin: 0 auto;
-  width: min(332px, calc(100% - 32px));
-  max-width: none;
-  max-height: calc(100dvh - 16px);
-  padding: 12px;
-  color: var(--nt-text);
-  border: 1px solid var(--nt-outline-variant);
-  border-radius: var(--nt-radius);
-  background: var(--nt-surface);
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--nt-text) 14%, transparent);
-}
-.month-picker::backdrop {
-  background: color-mix(in srgb, var(--nt-surface) 12%, transparent);
-}
-.month-picker .bar:last-child {
-  border-top: 1px solid var(--nt-outline-variant);
-  margin-top: 10px;
-  padding-top: 6px;
-}
-.month-picker .bar:last-child button {
-  flex: 1;
-  color: var(--nt-primary);
-}
-.month-options {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 6px;
-}
-.month-options button {
-  padding: 0;
-}
-.month-options [aria-current] {
-  outline: 1px solid var(--nt-primary);
-  outline-offset: -1px;
-}
-.month-options button[aria-pressed="true"] {
-  background: var(--nt-primary);
-  color: var(--nt-on-primary);
-}
 .options button.primary {
   color: var(--nt-on-primary);
   padding-inline: 16px;

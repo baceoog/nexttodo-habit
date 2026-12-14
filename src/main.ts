@@ -12,7 +12,7 @@ import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor,
 import { effective, unpack } from "./records";
 import { journal, popup } from "./journal";
 import { insights } from "./insights";
-import { button, describe, el, mark, say, statusName, tr, week } from "./ui";
+import { button, describe, el, mark, statusName, tr, week } from "./ui";
 
 const root = document.querySelector("main")!;
 let active = "",
@@ -74,15 +74,6 @@ function cell(item: Item, d: string, s: Status, editDay?: (date: string) => void
   b.setAttribute("aria-pressed", String(s === "done" || s === "extra"));
   if (d === today()) b.classList.add("today");
   return b;
-}
-function legend() {
-  const box = el("div", "key");
-  for (const s of ["done", "rest", "pending", "missed", "extra", "skip"] as const) {
-    const label = el("span", s);
-    label.append(mark(s), statusName(s));
-    box.append(label);
-  }
-  return box;
 }
 function ring(h: History) {
   const e = el("i", "ring");
@@ -227,7 +218,6 @@ function overview() {
   sortable(table, visible.map(row=>row.item), load);
   root.append(tabs, table);
   if (!visible.length) root.append(el("div", "empty", tr("此筛选下没有习惯", "No matching habits")));
-  root.append(legend());
   scroll.scrollLeft = offset;
   scroll.onscroll = () => {
     offset = scroll.scrollLeft;
@@ -330,10 +320,6 @@ function detail(item: Item) {
     root.querySelector<HTMLElement>(".day.picked")?.scrollIntoView({ block: "nearest" });
   }, h.nextDue);
   const [weekdays, grid] = calendar(item, h, month, picked);
-  const footer = el("div", "cfoot", tr("达标 / 已结算 ", "Met / settled ") + stats.hits + "/" + stats.total);
-  const scale = el("div", "legend");
-  scale.append(say().sparse, ...[0, 1, 2, 3, 4].map((n) => el("i", "sq l" + n)), say().dense);
-  footer.append(scale);
   const mode = button(tr("备注 / 请假", "Notes / skip"), () => {
     recordMode = !recordMode;
     draw();
@@ -369,7 +355,7 @@ function detail(item: Item) {
   card.append(top);
   if (item.goal)
     card.append(el("div", "note", (item.goal.max ? "≤ " : "≥ ") + item.goal.target + " " + item.goal.unit));
-  card.append(metrics, nav, weekdays, grid, footer, actions);
+  card.append(metrics, nav, weekdays, grid, actions);
   if (recordMode)
     card.append(
       el(
@@ -378,7 +364,7 @@ function detail(item: Item) {
         tr("点击日期编辑记录，再次点「备注 / 请假」退出。", "Select a date to edit. Tap Notes / skip again to exit."),
       ),
     );
-  root.append(bar, card, legend());
+  root.append(bar, card);
   const notes = Object.entries(log)
     .filter(([date, entry]) => date.startsWith(month) && entry.note)
     .sort(([left], [right]) => right.localeCompare(left));
