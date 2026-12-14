@@ -489,6 +489,21 @@ strong {
   color: var(--nt-text);
   margin-top: 5px;
 }
+button.detail-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--nt-text);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 8%, transparent);
+}
+button.detail-back:enabled:hover,
+button.detail-back:active {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
 .arrow {
   font-size: 1.6em;
 }

@@ -330,11 +330,14 @@ function detail(item: Item) {
   const plan = rules.at(-1)!.plan;
   const stats = summary(h, month, checks);
   const bar = el("div", "bar");
-  const back = button("‹", () => navigate("pop", () => {
+  const back = button("", () => navigate("pop", () => {
     active = "";
     recordMode = false;
     draw();
-  }), "arrow");
+  }), "detail-back");
+  back.innerHTML = `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+    <path d="M15.5 5 8.5 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
   back.setAttribute("aria-label", tr("返回习惯列表", "Back to habits"));
   bar.append(back, button(tr("编辑", "Edit"), () => edit(item)));
   const card = el("section", "card");
