@@ -24,17 +24,60 @@ let month = today().slice(0, 7);
 let group = "";
 let archived = false;
 let recordMode = false;
+let listTop = 0;
+let transition: ViewTransition | undefined;
+let navigating = false;
+let fallback: Animation | undefined;
+
+function navigate(direction: "push" | "pop", render: () => void) {
+  if (navigating) return;
+  transition?.skipTransition();
+  fallback?.cancel();
+  if (direction === "push" && !active) {
+    listTop = root.querySelector(".matrix")?.scrollTop ?? 0;
+    offset = root.querySelector(".scroll")?.scrollLeft ?? offset;
+  }
+  const update = () => {
+    render();
+    const matrix = root.querySelector(".matrix");
+    if (matrix) matrix.scrollTop = listTop;
+    document.documentElement.scrollTop = 0;
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
+  if (!document.startViewTransition) {
+    update();
+    fallback = root.animate(
+      [{ transform: `translateX(${direction === "push" ? 100 : -28}%)`, opacity: 0.6 },
+       { transform: "none", opacity: 1 }],
+      { duration: 360, easing: "ease-out" },
+    );
+    return;
+  }
+  const state = document.documentElement.dataset;
+  state.slide = direction;
+  navigating = true;
+  const current = document.startViewTransition(() => {
+    navigating = false;
+    update();
+  });
+  transition = current;
+  void current.finished.finally(() => {
+    if (transition !== current) return;
+    transition = undefined;
+    delete state.slide;
+  });
+}
+
 function edit(item?: Item) {
-  editing = true;
-  root.className = "";
-  editor(
-    root,
-    () => {
+  navigate("push", () => {
+    editing = true;
+    root.className = "";
+    const exit = () => navigate("pop", () => {
       editing = false;
-      void load();
-    },
-    item,
-  );
+      draw();
+    });
+    editor(root, exit, item);
+  });
 }
 function check(item: Item, d: string) {
   const saving = toggle(item.id, d);
@@ -178,12 +221,12 @@ function overview() {
   for (const { item, h } of visible) {
     const name = button(
       "",
-      () => {
+      () => navigate("push", () => {
         active = item.id;
         picked = undefined;
         month = today().slice(0, 7);
         draw();
-      },
+      }),
       "habit",
     );
     const label = el("span", "");
@@ -199,7 +242,7 @@ function overview() {
     name.title = item.name + " · " + detail;
     const grip = el("span","grip");
     grip.append(ring(h));
-    grip.title = tr("拖动排序 · Alt + ↑/↓","Drag to reorder · Alt + ↑/↓");
+    grip.title = tr("点击查看详情 · 长按拖动排序 · Alt + ↑/↓", "Tap for details · Hold to reorder · Alt + ↑/↓");
     name.append(grip, label);
     const color = colorVar(item.color);
     name.style.setProperty("--c", color);
@@ -287,14 +330,13 @@ function detail(item: Item) {
   const plan = rules.at(-1)!.plan;
   const stats = summary(h, month, checks);
   const bar = el("div", "bar");
-  bar.append(
-    button(tr("‹ 全部习惯", "‹ Habits"), () => {
-      active = "";
-      recordMode = false;
-      draw();
-    }),
-    button(tr("编辑", "Edit"), () => edit(item)),
-  );
+  const back = button("‹", () => navigate("pop", () => {
+    active = "";
+    recordMode = false;
+    draw();
+  }), "arrow");
+  back.setAttribute("aria-label", tr("返回习惯列表", "Back to habits"));
+  bar.append(back, button(tr("编辑", "Edit"), () => edit(item)));
   const card = el("section", "card");
   card.style.setProperty("--c", colorVar(item.color));
   const top = el("div", "profile");
@@ -347,9 +389,11 @@ function detail(item: Item) {
     }),
     button(item.archived ? tr("取消归档", "Unarchive") : tr("归档", "Archive"), async () => {
       await change({ archived: !item.archived });
-      active = "";
-      archived = false;
-      draw();
+      navigate("pop", () => {
+        active = "";
+        archived = recordMode = false;
+        draw();
+      });
     }),
   );
   card.append(top);
@@ -409,7 +453,13 @@ async function load() {
 let refresh = 0;
 nt.on("data", () => {
   clearTimeout(refresh);
-  refresh = window.setTimeout(()=>void load(),100);
+  refresh = window.setTimeout(function reloadWhenIdle() {
+    if (root.querySelector(".habit:active, .habit.holding")) {
+      refresh = window.setTimeout(reloadWhenIdle, 100);
+      return;
+    }
+    void load();
+  }, 100);
 });
 nt.on("context", draw);
 document.addEventListener("visibilitychange", () => {

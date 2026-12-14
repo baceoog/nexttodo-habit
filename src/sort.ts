@@ -22,11 +22,24 @@ export function sortable(table: HTMLElement, items: Item[], reload: () => Promis
       void move(i, j).then(() => document.querySelectorAll<HTMLButtonElement>(".matrix .habit")[j]?.focus());
     };
     grip.oncontextmenu = (e) => e.preventDefault();
-    grip.onclick = (e) => e.stopPropagation();
+    let suppressClick = false;
+    grip.onclick = (event) => {
+      if (suppressClick) event.stopPropagation();
+    };
+    // Allow native scrolling until a long press commits to reordering.
+    grip.addEventListener("touchmove", (event) => {
+      if (row.classList.contains("dragging") && event.cancelable) event.preventDefault();
+    }, { passive: false });
     grip.onpointerdown = (e) => {
       if (!e.isPrimary || e.button !== 0) return;
-      e.preventDefault();
+      suppressClick = false;
       grip.setPointerCapture(e.pointerId);
+      row.classList.add("holding");
+      const startDrag = () => {
+        suppressClick = true;
+        row.classList.add("dragging");
+      };
+      const timer = window.setTimeout(startDrag, 350);
       let y = e.clientY,
         target = i,
         frame = 0;
@@ -43,19 +56,28 @@ export function sortable(table: HTMLElement, items: Item[], reload: () => Promis
         if (y < box.top + 28 || y > box.bottom - 28) frame = requestAnimationFrame(update);
       };
       const finish = (event: PointerEvent) => {
+        if (event.pointerId !== e.pointerId) return;
+        clearTimeout(timer);
         cancelAnimationFrame(frame);
-        row.classList.remove("dragging");
+        row.classList.remove("holding", "dragging");
         rows[target].classList.remove("before", "after");
-        grip.onpointerup = grip.onpointermove = grip.onlostpointercapture = null;
+        grip.onpointerup = grip.onpointermove = grip.onpointercancel = grip.onlostpointercapture = null;
         if (event.type === "pointerup") void move(i, target);
       };
-      row.classList.add("dragging");
       grip.onpointermove = (event) => {
+        if (event.pointerId !== e.pointerId) return;
+        if (!row.classList.contains("dragging")) {
+          if (Math.hypot(event.clientX - e.clientX, event.clientY - e.clientY) <= 8) return;
+          clearTimeout(timer);
+          suppressClick = true;
+          if (e.pointerType !== "mouse") return;
+          startDrag();
+        }
         y = event.clientY;
         cancelAnimationFrame(frame);
         update();
       };
-      grip.onpointerup = grip.onlostpointercapture = finish;
+      grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = finish;
     };
   });
 }
