@@ -22,10 +22,20 @@ Open **Settings → Plugins → Add plugin** in NextTodo. Paste `https://github.
 Alternatively, choose **Install from file** and select the release asset `plugin.zip` without extracting it. File and GitHub installs use separate plugin IDs. Back up your records before switching sources. Data does not transfer automatically.
 <!-- endgithub -->
 
+## Features
+
+| Feature | What you can do |
+| --- | --- |
+| Manage habits | Add descriptions, colors and groups. Drag to reorder, pause or archive habits. |
+| Plan | Choose daily, selected weekdays, intervals or weekly targets. Set numeric goals. |
+| Check in | Check in from the Next panel, filter pending and completed habits, backfill dates, add notes or skip days. |
+| Review | See monthly success rates, best streaks and a yearly heatmap with subtle outlines around each month. |
+| Manage data | View habit counts and storage use, import a Loop CSV ZIP and compress history automatically or manually. |
+
 ## First check-in
 
 1. Choose **New habit**, enter a name, pick a color and set a schedule. Statistics start with your first record by default. You can backfill earlier dates.
-2. Tap today's cell to check in. Tap again to undo. Drag the ring to reorder habits or focus a habit and press Alt + Up/Down. The home panel shows pending habits for today.
+2. Tap today's cell to check in. Tap again to undo. Drag the ring to reorder habits or focus a habit and press Alt + Up/Down. The home panel lists today's pending habits or shows “Nothing pending today”.
 3. Select a habit to see the calendar. Select the month title to jump to a date. Right-click a date or use **Notes / skip** to edit a record. On a phone, choose **Edit check-ins** below the annual heatmap for larger cells.
 
 | Mark | Meaning |
@@ -45,7 +55,7 @@ Alternatively, choose **Install from file** and select the release asset `plugin
 
 ## Import and privacy
 
-Choose **Import habits** in plugin settings and select a complete Loop Habit Tracker CSV ZIP. Preview the list before importing. Existing names are skipped. Keep your original backup because CSV cannot represent every schedule. The plugin has no ZIP download option.
+Choose **Import habits** in plugin settings and select a complete Loop Habit Tracker CSV ZIP. Preview the list before importing. Existing names are skipped. Keep your original backup because CSV cannot represent every schedule. Habit data export is not supported.
 
 Habit requests no extra permissions, reads no NextTodo tasks and contacts no third-party services. NextTodo stores your records and manages sync. Keep personal logs and backups out of public issues.
 

@@ -20,6 +20,14 @@ export function insights(year: string, history: History, select: (date: string) 
     const checked = status === "done" || status === "extra";
     if (checked) count++;
     const cell = button("", () => select(date), "sq l" + (checked ? level(history.heat.get(date) ?? 0.1) : 0));
+    // Weeks run down each column. A month can start or end mid-column.
+    const d = parse(date);
+    const n = d.getDate();
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    if (n <= 7) cell.classList.add("month-left");
+    if (n + 7 > last) cell.classList.add("month-right");
+    if (n === 1 || d.getDay() === 1) cell.classList.add("month-top");
+    if (n === last || d.getDay() === 0) cell.classList.add("month-bottom");
     cell.title = date + " · " + statusName(status);
     cell.setAttribute("aria-label", cell.title);
     cell.disabled = status === "future";

@@ -1,5 +1,6 @@
 import { journal } from "./journal";
 import "./panel.css";
+import { button, tr } from "./ui";
 import { drawAtMidnight, today } from "./date";
 import { conflicts, colorVar, historyFor, live, read, toggle } from "./store";
 
@@ -35,8 +36,19 @@ function draw() {
         return b;
       }),
   );
+  if (!box.childElementCount) box.textContent = tr("习惯 · 今日暂无待打卡", "Habits · Nothing pending today");
 }
 
-nt.on("data", () => void read().then(draw));
-nt.on("context", () => draw());
-void read().then(draw);
+async function refresh() {
+  if (!box.childElementCount) box.textContent = tr("正在加载习惯…", "Loading habits…");
+  try {
+    await read();
+    draw();
+  } catch {
+    box.replaceChildren(button(tr("习惯加载失败，点击重试", "Couldn't load habits. Retry"), refresh, "pill"));
+  }
+}
+
+nt.on("data", refresh);
+nt.on("context", refresh);
+void refresh();

@@ -7,11 +7,11 @@ import { colorVar, daysLeft, live, read, restoreItem, tidy, trashed } from "./st
 const TEXT = {
   zh: {
     trash: "最近删除",
-    none: "没有最近删除的项目",
+    none: "没有最近删除的习惯",
     restore: "恢复",
     left: (n: number) => (n ? `${n} 天后彻底删除` : "即将彻底删除"),
     stats: "数据",
-    items: "项目",
+    items: "习惯",
     failed: "保存失败",
   },
   en: {
@@ -20,7 +20,7 @@ const TEXT = {
     restore: "Restore",
     left: (n: number) => (n ? `Gone for good in ${n} day${n === 1 ? "" : "s"}` : "Going for good soon"),
     stats: "Data",
-    items: "Items",
+    items: "Habits",
     failed: "Couldn't save",
   },
 };

@@ -729,10 +729,13 @@ strong {
   grid-template-rows: repeat(7, 1fr);
   grid-auto-flow: column;
   grid-auto-columns: minmax(9px, 1fr);
-  gap: 2px;
-  min-width: 592px;
+  gap: 3px;
+  padding: 2px;
+  min-width: 637px;
 }
 .annual .sq {
+  position: relative;
+  border: 0;
   padding: 0;
   width: 100%;
   height: auto;
@@ -741,6 +744,17 @@ strong {
   min-width: 0;
   border-radius: 2px;
 }
+.annual .sq::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  border: 0 solid color-mix(in srgb, var(--nt-text) 18%, var(--nt-group));
+}
+.annual .month-left::after { border-left-width: 1px; }
+.annual .month-right::after { border-right-width: 1px; }
+.annual .month-top::after { border-top-width: 1px; }
+.annual .month-bottom::after { border-bottom-width: 1px; }
 .annual .leave {
   outline: 1px solid var(--nt-outline);
   outline-offset: -1px;
