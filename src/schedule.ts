@@ -7,7 +7,7 @@ export type Plan =
   | { type: "interval"; every: number; rolling: boolean }
   | { type: "weekly"; target: number; period?: number };
 export type Rule = { from: string; plan: Plan; anchor?: string };
-export type Status = "done" | "rest" | "missed" | "pending" | "extra" | "future" | "inactive" | "skip";
+export type Status = "done" | "off" | "rest" | "missed" | "pending" | "extra" | "future" | "inactive" | "skip";
 export type History = ReturnType<typeof evaluate>;
 export const shift = (d: string, n: number) => day(plus(parse(d), n));
 export const weekday = (d: string) => parse(d).getDay() || 7;
@@ -117,18 +117,28 @@ export function evaluate(
     const phase =
       plan.type === "interval" ? Math.round((parse(from).getTime() - parse(anchor).getTime()) / 86400000) : 0;
     let due = from;
+    let weekdayCovered = false;
     for (const [index, d] of dates.entries()) {
+      const scheduled = plan.type === "weekdays" && plan.days.includes(weekday(d));
+      // A new scheduled day ends the previous coverage, even when skipped.
+      if (scheduled) weekdayCovered = checks.has(d) && !skips.has(d);
       if (skips.has(d)) {
         states.set(d, "skip");
         continue;
       }
       const hit = checks.has(d);
-      if (!hit && auto.has(d)) {
+      if (plan.type !== "weekdays" && !hit && auto.has(d)) {
         states.set(d, "rest");
         continue;
       }
       let required = true;
-      if (plan.type === "weekdays") required = plan.days.includes(weekday(d));
+      if (plan.type === "weekdays") {
+        required = scheduled;
+        if (!scheduled && !hit && !weekdayCovered && !negative.has(d)) {
+          states.set(d, "off");
+          continue;
+        }
+      }
       if (plan.type === "interval") {
         required = plan.rolling ? d >= due : (index + phase) % plan.every === 0;
         if (hit && plan.rolling) due = shift(d, plan.every);

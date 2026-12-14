@@ -21,6 +21,25 @@ test("Mon Wed Fri Sun: three rest days preserve a perfect streak and score", () 
   assert.equal(h.strength, daily.strength);
   assert.equal(h.heat.get(date(7)), daily.heat.get(date(4)));
 });
+test("only the latest scheduled workout covers days off", () => {
+  const checks = hits(1);
+  const h = run(gym, checks, 6);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(n => h.status(date(n))),
+    ["done", "rest", "missed", "off", "missed", "off"]);
+  assert.equal(h.results.size, 3);
+  checks.add(date(3));
+  assert.equal(run(gym, checks).status(date(4)), "rest");
+  assert.equal(run(gym, checks).status(date(6)), "off");
+  checks.delete(date(3));
+  assert.equal(evaluate([{ from: start, plan: gym }], checks, date(4), hits(), hits(4)).status(date(4)), "off");
+});
+test("weekday coverage crosses weeks and stops at skipped dates", () => {
+  const plan: Plan = { type: "weekdays", days: [3, 5] };
+  const h = evaluate([{ from: start, plan }], hits(5), date(11), hits(10));
+  assert.equal(h.status(date(2)), "off");
+  assert.equal(h.status(date(9)), "rest");
+  assert.equal(h.status(date(11)), "off");
+});
 test("extra rest-day workout never repairs a missed Wednesday", () => {
   const checks = hits(1, 4, 5, 7);
   const h = run(gym, checks);
@@ -91,7 +110,7 @@ test("a shortened first week cannot demand more check-ins than days available", 
 test("editing or reverting a schedule does not rewrite prior weekdays", () => {
   const rules = [{ from: start, plan: gym }];
   const changed = revise(rules, { type: "daily" }, date(5));
-  assert.equal(evaluate(changed, hits(), date(8)).status(date(4)), "rest");
+  assert.equal(evaluate(changed, hits(), date(8)).status(date(4)), "off");
   assert.equal(evaluate(changed, hits(), date(8)).status(date(6)), "missed");
   assert.equal(revise(changed, { type: "daily" }, date(7)).length, 2);
   assert.equal(revise(changed, gym, date(5)).length, 2);

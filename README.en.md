@@ -37,7 +37,7 @@ Alternatively, choose **Install from file** and select the release asset `plugin
 
 ## Schedules and insights
 
-- **Daily or selected weekdays**. Run on Mondays, Wednesdays and Fridays. Rest days preserve your streak.
+- **Daily or selected weekdays**. Run on Mondays, Wednesdays and Fridays. Checking in on Monday gives Tuesday a hollow check. Missing Wednesday leaves Thursday blank. Off days do not count as misses.
 - **Intervals**. A ten-day interval completed on the 1st covers the 2nd through the 10th. The next check-in is due on the 11th. Choose fixed intervals to keep the original schedule.
 - **Weekly goals**. Weeks run Monday through Sunday. Streaks count consecutive successful weeks.
 - **Numeric goals**. Set a unit and a minimum or maximum. Values support three decimal places.
