@@ -9,6 +9,7 @@ export const say = () => ({
 });
 export function describe(plan: Plan) {
   switch (plan.type) {
+    case "free": return tr("自由打卡", "Flexible");
     case "daily":
       return tr("每天", "Daily");
     case "weekdays":

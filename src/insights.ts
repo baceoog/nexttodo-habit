@@ -40,11 +40,12 @@ export function insights(year: string, history: History, select: (date: string) 
   scroll.append(grid);
   box.append(
     el("strong", "", year + tr(" 年热力图", " calendar")),
-    el("span", "note", tr("实际打卡 ", "Check-ins · ") + count),
+    el("span", "note", (history.free ? tr("记录天数 ", "Days logged · ") : tr("实际打卡 ", "Check-ins · ")) + count),
     scroll,
     caption,
     button(tr("编辑打卡", "Edit check-ins"), edit, "edit-calendar"),
   );
+  if (history.free) return box;
   box.append(el("strong", "runs-title", tr("最佳连续记录", "Best streaks")));
   if (!history.bestRuns.length)
     box.append(el("span", "note", tr("首次达标后将在这里显示", "Complete your first goal to start a streak.")));

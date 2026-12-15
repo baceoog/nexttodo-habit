@@ -9,7 +9,7 @@ import { monthNav } from "./month-nav";
 import { monthWeeks } from "./month";
 import { shift, summary, weekday, type History, type Status } from "./schedule";
 import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
-import { effective, unpack } from "./records";
+import { effective, eventStats, unpack } from "./records";
 import { journal, popup } from "./journal";
 import { insights } from "./insights";
 import { button, describe, el, mark, statusName, tr, week } from "./ui";
@@ -17,7 +17,6 @@ import { button, describe, el, mark, statusName, tr, week } from "./ui";
 const root = document.querySelector("main")!;
 let active = "",
   editing = false,
-  filter = 0,
   offset = 0;
 let picked: string | undefined;
 let month = today().slice(0, 7);
@@ -70,6 +69,7 @@ function navigate(direction: "push" | "pop", render: () => void) {
 
 function edit(item?: Item) {
   navigate("push", () => {
+    refreshOverview = undefined;
     editing = true;
     root.className = "";
     const exit = () => navigate("pop", () => {
@@ -79,18 +79,42 @@ function edit(item?: Item) {
     editor(root, exit, item);
   });
 }
+let refreshOverview: ((id?: string, date?: string) => void) | undefined;
+
+function redrawCheck(item: Item, date?: string) {
+  if (refreshOverview) refreshOverview(item.id, date);
+  else draw();
+}
+
+function animateCheck(b: HTMLButtonElement, before: HTMLButtonElement, date: string) {
+  const icon = b.firstElementChild;
+  if (b.dataset.date === date && b.ariaPressed === "true") {
+    icon?.animate([{ transform: "scale(.55)", opacity: 0 }, { transform: "scale(1.12)" }, { transform: "scale(1)", opacity: 1 }], { duration: 220, easing: "ease-out" });
+  } else if (b.dataset.date === date && before.ariaPressed === "true" && before.firstElementChild) {
+    const ghost = before.firstElementChild;
+    ghost.classList.add("undo-mark");
+    ghost.setAttribute("aria-hidden", "true");
+    b.append(ghost);
+    const fade = ghost.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(.5)" }], 150);
+    fade.onfinish = () => ghost.remove();
+    icon?.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 100, duration: 100, fill: "backwards" });
+  } else if (b.classList.contains("rest")) {
+    icon?.animate([{ opacity: 0 }, { opacity: .78 }], 180);
+  }
+}
+
 function check(item: Item, d: string) {
   const saving = toggle(item.id, d);
-  draw();
+  redrawCheck(item, d);
   saving.catch(() => {
     nt.ui.toast(tr("保存失败，请稍后重试", "Save failed. Try again later."));
-    draw();
+    redrawCheck(item);
   });
 }
 function cell(item: Item, d: string, s: Status, editDay?: (date: string) => void) {
   const entry = logOf(item.id)[d];
   const conflict = conflicts.has(`d:${item.id}:${d}`);
-  const open = () => editDay ? editDay(d) : journal(item, d, draw);
+  const open = () => editDay ? editDay(d) : journal(item, d, () => redrawCheck(item, d));
   const b = button(
     "",
     () => (conflict || editDay || item.goal || recordMode || entry?.note || s === "skip" || s === "inactive" ? open() : check(item, d)),
@@ -138,29 +162,36 @@ function overview() {
   if (group && !items.some((item) => item.group === group)) group = "";
   const rows = items.filter((item) => !group || item.group === group).map((item) => ({ item, h: historyFor(item) }));
   const now = today();
-  const pending = rows.filter((r) => r.h.status(now) === "pending");
-  const complete = rows.filter((r) => doneOf(r.item.id).has(now));
+  const status = el("div", "note daily-status");
+  function updateHeadline(animate = false) {
+    const pending = rows.filter((r) => r.h.status(now) === "pending");
+    const completed = rows.some(({ h }) => !h.free && (h.status(now) === "done" || h.status(now) === "extra"));
+    const headline = archived ? tr("已归档 ", "Archived ") + rows.length
+      : !rows.length ? tr("开始你的第一个习惯", "Start your first habit")
+      : pending.length ? tr("今日待打卡 ", "Pending today · ") + pending.length
+      : !archived && rows.every(r => r.h.free) ? tr("自由打卡", "Flexible")
+    : completed ? tr("✓ 今日已完成", "✓ All done today")
+      : tr("今日休息", "Rest day");
+    if (status.textContent === headline) return;
+    status.textContent = headline;
+    const done = !archived && !pending.length && completed;
+    status.classList.toggle("all-done", done);
+    if (animate && done) status.animate([{ opacity: 0 }, { opacity: 1 }], 200);
+  }
+  updateHeadline();
   const bar = el("div", "bar");
   const tools = el("div", "options");
   if (hasArchived) {
     tools.append(
       button(archived ? tr("返回习惯", "Active habits") : tr("已归档", "Archived"), () => {
         archived = !archived;
-        filter = 0;
         group = "";
         draw();
       }),
     );
   }
   tools.append(button(tr("＋ 新建习惯", "+ New habit"), () => edit(), "primary"));
-  bar.append(
-    el(
-      "div",
-      "note",
-      archived ? tr("已归档 ", "Archived ") + rows.length : tr("今日待打卡 ", "Pending today · ") + pending.length,
-    ),
-    tools,
-  );
+  bar.append(status, tools);
   root.append(bar);
   if (!rows.length) {
     root.append(
@@ -174,7 +205,6 @@ function overview() {
     );
     return;
   }
-  const tabs = el("div", "options");
   const groups = [...new Set(items.map((item) => item.group).filter(Boolean))];
   if (groups.length) {
     const picker = button(group || tr("所有分组", "All groups"), async () => {
@@ -187,38 +217,26 @@ function overview() {
         draw();
       }
     });
-    tabs.append(picker);
+    tools.prepend(picker);
   }
-  [tr("全部", "All"), tr("待打卡", "Pending"), tr("已完成", "Done")].forEach((label, i) => {
-    const b = button(label, () => {
-      filter = i;
-      draw();
-    });
-    b.setAttribute("aria-pressed", String(filter === i));
-    tabs.append(b);
-  });
-  const jump = button(
-    tr("回到今天", "Today"),
-    () => {
-      offset = 0;
-      draw();
-    },
-    "jump",
-  );
-  tabs.append(jump);
   const scroll = el("div", "scroll");
   const table = el("div", "matrix");
   const labels = el("div", "labels");
   const dates = Array.from({ length: 56 }, (_, i) => shift(now, -i));
-  const corner = el("div", "corner", tr("习惯 / 强度", "Habit / score"));
-  labels.append(corner);
+  const corner = el("div", "corner", rows.some(r => r.h.free) ? tr("习惯", "Habit") : tr("习惯 / 强度", "Habit / score"));
+  const jump = button(tr("← 回到今天", "← Today"), () => {
+    scroll.scrollTo({ left: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }, "corner jump");
+  labels.append(corner, jump);
+  jump.hidden = true;
   for (const d of dates) {
     const label = el("div", "date" + (d === now ? " today" : ""));
     label.append(week()[weekday(d) - 1], el("b", "", d.slice(5).replace("-", "/")));
     scroll.append(label);
   }
-  const visible = [rows, pending, complete][filter];
-  for (const { item, h } of visible) {
+  const updates = new Map<string, (date?: string) => void>();
+  for (const row of rows) {
+    const { item, h } = row;
     const name = button(
       "",
       () => navigate("push", () => {
@@ -229,42 +247,95 @@ function overview() {
       }),
       "habit",
     );
+    name.dataset.habit = item.id;
     const label = el("span", "");
-    const detail = [
-      h.strength + "%",
+    const unit = item.goal?.unit || tr("次", "");
+    const describeRow = (h: History) => [
+      h.free ? tr("累计 ", "Total ") + eventStats(logOf(item.id), now.slice(0, 7), now).total + (unit ? " " + unit : "") : h.strength + "%",
       progress(h),
       item.group,
       item.pauses?.at(-1) && !item.pauses.at(-1)?.to ? tr("暂停中", "Paused") : "",
     ]
       .filter(Boolean)
       .join(" · ");
-    label.append(el("b", "", item.name), el("small", "", detail));
+    const detail = describeRow(h);
+    const subtitle = el("small", "", detail);
+    label.append(el("b", "", item.name), subtitle);
     name.title = item.name + " · " + detail;
     const grip = el("span","grip");
-    grip.append(ring(h));
+    const circle = h.free ? el("i", "event-icon", "#") : ring(h);
+    grip.append(circle);
     grip.title = tr("点击查看详情 · 长按拖动排序 · Alt + ↑/↓", "Tap for details · Hold to reorder · Alt + ↑/↓");
     name.append(grip, label);
     const color = colorVar(item.color);
     name.style.setProperty("--c", color);
     labels.append(name);
-    for (const d of dates) {
-      const s = h.status(d);
-      const b = cell(item, d, s);
-      b.style.setProperty("--c", color);
-      const value = logOf(item.id)[d]?.value;
-      if (value !== undefined) b.append(el("small", "amount", String(value)));
-      else b.append(mark(s));
-      scroll.append(b);
+    const cells = new Map<string, { button: HTMLButtonElement; key: string }>();
+    function updateCells(animateDate?: string) {
+      const log = logOf(item.id);
+      for (const d of dates) {
+        const s = row.h.status(d);
+        const entry = log[d];
+        const key = JSON.stringify([s, entry?.value, entry?.note, conflicts.has("d:" + item.id + ":" + d)]);
+        const old = cells.get(d);
+        if (old?.key === key) continue;
+        const b = cell(item, d, s);
+        b.dataset.habit = item.id;
+        b.style.setProperty("--c", color);
+        if (entry?.value !== undefined) b.append(el("small", "amount", String(entry.value)));
+        else b.append(mark(s));
+        cells.set(d, { button: b, key });
+        if (!old) scroll.append(b);
+        else {
+          const focused = document.activeElement === old.button;
+          old.button.replaceWith(b);
+          if (focused) b.focus({ preventScroll: true });
+          if (animateDate) animateCheck(b, old.button, animateDate);
+        }
+      }
     }
+    updateCells();
+    updates.set(item.id, (date) => {
+      row.h = historyFor(item);
+      const text = describeRow(row.h);
+      if (subtitle.textContent !== text) {
+        subtitle.textContent = text;
+        name.title = item.name + " · " + text;
+      }
+      const from = circle.style.getPropertyValue("--percent");
+      const to = row.h.strength + "%";
+      if (!row.h.free && from !== to) {
+        circle.style.setProperty("--percent", to);
+        circle.title = tr("习惯强度 ", "Strength ") + to;
+        if (date) circle.animate([{ "--percent": from }, { "--percent": to }], { duration: 300, easing: "ease-out" });
+      }
+      updateCells(date);
+    });
   }
-  table.append(labels, scroll);
-  sortable(table, visible.map(row=>row.item), load);
-  root.append(tabs, table);
-  if (!visible.length) root.append(el("div", "empty", tr("此筛选下没有习惯", "No matching habits")));
-  scroll.scrollLeft = offset;
-  scroll.onscroll = () => {
-    offset = scroll.scrollLeft;
+  // Sync can change membership, ordering or plans. Only rebuild for structural changes.
+  const structure = JSON.stringify(all);
+  refreshOverview = (id, date) => {
+    if (today() !== now || (!id && JSON.stringify(live()) !== structure)) return draw();
+    const animate = !!date && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (id) updates.get(id)?.(animate ? date : undefined);
+    else for (const update of updates.values()) update();
+    updateHeadline(animate);
   };
+  table.append(labels, scroll);
+  sortable(table, rows.map(row => row.item), load);
+  root.append(table);
+  scroll.scrollLeft = offset;
+  const todayColumn = scroll.firstElementChild!;
+  function syncCorner(event?: Event) {
+    offset = scroll.scrollLeft;
+    const away = offset >= todayColumn.getBoundingClientRect().width - 0.5;
+    if (corner.hidden === away) return;
+    corner.hidden = away;
+    jump.hidden = !away;
+    if (event) (away ? jump : corner).classList.add("reveal");
+  }
+  scroll.onscroll = syncCorner;
+  syncCorner();
 }
 
 function calendar(item: Item, h: History, period: string, selected?: string, editDay?: (date: string) => void) {
@@ -348,7 +419,14 @@ function detail(item: Item) {
   top.append(label);
   const metrics = el("div", "metrics");
   const weeks = plan.type === "weekly";
-  for (const [title, value] of [
+  const events = h.free ? eventStats(log, month) : undefined;
+  const unit = item.goal?.unit ?? "";
+  for (const [title, value] of events ? [
+    [unit ? tr("本月", "Month") : tr("本月次数", "Month"), events.monthly + unit],
+    [unit ? tr("本年", "Year") : tr("本年次数", "Year"), events.annual + unit],
+    [unit ? tr("累计", "Total") : tr("累计次数", "Total"), events.total + unit],
+    [tr("距上次", "Last"), events.days === null ? "—" : events.days === 0 ? tr("今天", "Today") : events.days + tr(" 天", "d")],
+  ] as const : [
     [tr("实际打卡", "Check-ins"), stats.actual],
     [tr("计划达标率", "Success"), stats.rate],
     [weeks ? tr("连续周数", "Weeks") : tr("连续次数", "Streak"), h.streak],
@@ -400,7 +478,7 @@ function detail(item: Item) {
     }),
   );
   card.append(top);
-  if (item.goal)
+  if (item.goal && !h.free)
     card.append(el("div", "note", (item.goal.max ? "≤ " : "≥ ") + item.goal.target + " " + item.goal.unit));
   card.append(metrics, nav, weekdays, grid, actions);
   if (recordMode)
@@ -438,6 +516,7 @@ function draw() {
   if (editing) return;
   const top = document.documentElement.scrollTop;
   const y = root.querySelector(".matrix")?.scrollTop ?? 0;
+  refreshOverview = undefined;
   root.replaceChildren();
   const item = live().find((i) => i.id === active);
   if (item) detail(item);
@@ -451,7 +530,8 @@ function draw() {
 }
 async function load() {
   await read();
-  draw();
+  if (refreshOverview) refreshOverview();
+  else draw();
 }
 let refresh = 0;
 nt.on("data", () => {

@@ -2,6 +2,7 @@ import { day, parse, plus, range } from "./date.ts";
 import { scoreSeries } from "./intensity.ts";
 
 export type Plan =
+  | { type: "free" }
   | { type: "daily" }
   | { type: "weekdays"; days: number[] }
   | { type: "interval"; every: number; rolling: boolean }
@@ -21,7 +22,7 @@ export function rulesFor(item: { rules?: Rule[]; createdAt: number }, checks: Se
 export function revise(rules: Rule[], plan: Plan, now: string) {
   const current = rules.at(-1)!.plan;
   if (current.type === plan.type) {
-    if (plan.type === "daily") return rules;
+    if (plan.type === "daily" || plan.type === "free") return rules;
     if (plan.type === "weekdays" && current.type === "weekdays" && plan.days.join() === current.days.join())
       return rules;
     if (
@@ -80,6 +81,12 @@ export function evaluate(
       // Counts of weeks and counts of individual occurrences cannot be added.
       streak = best = 0;
       runs.length = 0;
+    }
+    if (plan.type === "free") {
+      streak = best = strength = 0;
+      runs.length = 0;
+      for (const d of dates) states.set(d, checks.has(d) ? "done" : skips.has(d) ? "skip" : "off");
+      continue;
     }
     if (plan.type === "weekly") {
       for (let j = 0; j < dates.length; ) {
@@ -157,9 +164,9 @@ export function evaluate(
   let lastHeat = 0;
   for (const [d, state] of states) {
     lastHeat = heat.get(d) ?? lastHeat;
-    if (state === "done" || state === "extra") heat.set(d, lastHeat || 0.1);
+    if (state === "done" || state === "extra") heat.set(d, results.has(d) || state === "extra" ? lastHeat || 0.1 : 1);
   }
-  const status = (date: string): Status => (date > now ? "future" : (states.get(date) ?? "inactive"));
+  const status = (date: string): Status => (date > now ? "future" : (states.get(date) ?? (rules[0]?.plan.type === "free" ? "off" : "inactive")));
   // Preview covered days without making future dates editable or settling them.
   const covered = (date: string) => !!nextDue && date > now && date < nextDue;
   const currentRun = streak ? runs.at(-1) : undefined;
@@ -168,6 +175,7 @@ export function evaluate(
     status,
     bestRuns,
     currentRun,
+    free: rules.at(-1)?.plan.type === "free",
     weekly: rules.at(-1)?.plan.type === "weekly",
     trend,
     results,

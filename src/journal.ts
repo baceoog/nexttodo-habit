@@ -1,7 +1,7 @@
 import { today } from "./date";
 import { observed, conflicts, logOf, record, type Item } from "./store";
 import { button, el, tr } from "./ui";
-import type { Entry } from "./records";
+import { isFree, type Entry } from "./records";
 import "./journal.css";
 
 export function popup(title: string) {
@@ -48,7 +48,7 @@ export function journal(item: Item, date: string, refresh: () => void) {
     const label = el(
       "label",
       "",
-      tr("实际数值 · 目标 ", "Value · target ") +
+      isFree(item, date) ? tr("当日总量 ", "Daily total ") + item.goal.unit : tr("实际数值 · 目标 ", "Value · target ") +
         (item.goal.max ? "≤ " : "≥ ") +
         item.goal.target +
         " " +
@@ -102,8 +102,8 @@ export function journal(item: Item, date: string, refresh: () => void) {
       delete copy.note;
       return save({ ...copy, ...withNote() });
     }),
-    button(tr("请假跳过", "Skip day"), () => save({ ...withNote(), flag: "skip" })),
   );
+  if (!isFree(item, date)) actions.append(button(tr("请假跳过", "Skip day"), () => save({ ...withNote(), flag: "skip" })));
   if (original.flag || original.value !== undefined)
     actions.append(button(tr("清除状态", "Clear status"), () => save(withNote())));
   dialog.append(note, actions, error);

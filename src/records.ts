@@ -40,7 +40,28 @@ export function unpack(item: Pick<Item, "base">): Archive {
   archives.set(item, archive);
   return archive;
 }
-export function achieved(item: Item, e: Entry) {
+export function isFree(item: Item, date: string) {
+  const rules = item.rules;
+  return (rules?.filter(r => r.from <= date).at(-1) ?? rules?.[0])?.plan.type === "free";
+}
+
+export function eventStats(log: Log, month: string, now = today()) {
+  let monthly = 0, annual = 0, total = 0, last = "";
+  for (const [d, entry] of Object.entries(log)) {
+    if (d > now) continue;
+    const amount = Math.round((entry.value ?? (entry.flag === "yes" ? 1 : 0)) * 1000);
+    if (!(amount > 0)) continue;
+    total += amount;
+    if (d.startsWith(month)) monthly += amount;
+    if (d.startsWith(month.slice(0, 4))) annual += amount;
+    if (d > last) last = d;
+  }
+  return { monthly: monthly / 1000, annual: annual / 1000, total: total / 1000,
+    days: last ? (Date.parse(now) - Date.parse(last)) / 86400000 : null };
+}
+
+export function achieved(item: Item, e: Entry, date?: string) {
+  if (item.goal && date && isFree(item, date)) return (e.value ?? 0) > 0;
   if (item.goal)
     return e.value !== undefined && (item.goal.max ? e.value <= item.goal.target : e.value >= item.goal.target);
   return e.flag === "yes";
@@ -63,7 +84,7 @@ export function history(item: Item, log: Log, now = today()) {
     checks = new Set<string>();
   for (const pause of item.pauses ?? []) for (const d of range(pause.from, pause.to ?? now)) skips.add(d);
   for (const [d, e] of Object.entries(log)) {
-    if (achieved(item, e)) {
+    if (achieved(item, e, d)) {
       checks.add(d);
       skips.delete(d);
     } else if (e.flag === "skip") skips.add(d);
@@ -84,6 +105,18 @@ export function history(item: Item, log: Log, now = today()) {
     }
   }
   const h = evaluate(effective(item, log, now), checks, now, skips, auto, no, manual);
+  // Free mode displays recorded events across the entire calendar without rewriting past rules.
+  if (h.free) {
+    const heat = new Map<string, number>();
+    for (const [date, entry] of Object.entries(log)) {
+      if (date <= now && (entry.flag === "yes" || (entry.value ?? 0) > 0)) heat.set(date, 1);
+    }
+    return {
+      ...h, auto, heat,
+      status: (date: string): ReturnType<typeof h.status> =>
+        date > now ? "future" : heat.has(date) ? "done" : skips.has(date) ? "skip" : "off",
+    };
+  }
   return {
     ...h,
     auto,

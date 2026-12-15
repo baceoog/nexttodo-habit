@@ -93,6 +93,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       weekdays: tr("指定星期", "Weekdays"),
       interval: tr("每 N 天", "Interval"),
       weekly: tr("每周 N 次", "Weekly goal"),
+      free: tr("自由打卡", "Flexible"),
     };
     for (const key of Object.keys(labels) as Plan["type"][]) {
       const b = button(labels[key], () => {
@@ -104,7 +105,12 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       b.setAttribute("aria-pressed", String(type === key));
       types.append(b);
     }
-    if (type === "weekdays") {
+    starts.hidden = type === "free";
+    starts.previousElementSibling!.toggleAttribute("hidden", starts.hidden);
+    target.hidden = condition.hidden = type === "free";
+    if (type === "free") {
+      details.append(el("div", "note", tr("不设打卡频率，不计漏打。普通打卡按天计次，数值型按每日填写的数值累加。", "No schedule or missed days. Count recorded days or sum daily values.")));
+    } else if (type === "weekdays") {
       week().forEach((label, i) => {
         const n = i + 1;
         const b = button(label, () => {
@@ -141,7 +147,6 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   }
   field(tr("重复计划", "Schedule"), types);
   card.append(details);
-  renderOptions();
   let automatic = item?.automatic ?? !item;
   const autoText = () => tr("自动 · 从首次记录计算", "Auto · first record");
   const start = button(automatic ? autoText() : from, async () => {
@@ -161,6 +166,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   );
   field(tr("统计起点（可选，始终允许补记）", "Statistics start (optional)"), starts);
   if (item) card.append(el("div", "note", tr("更改计划仅从今天起生效。", "Schedule changes start today.")));
+  renderOptions();
   const error = el("div", "error");
   error.setAttribute("role", "alert");
   const save = button(
@@ -182,14 +188,14 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
             : type === "interval"
               ? { type, every: count, rolling: rolling.checked }
               : { type };
-      if (numeric.checked && (!target.validity.valid || !Number.isFinite(target.valueAsNumber)))
+      if (numeric.checked && type !== "free" && (!target.validity.valid || !Number.isFinite(target.valueAsNumber)))
         return (error.textContent = tr("请输入有效目标", "Invalid target"));
       const opts = {
         description: description.value,
         ...(source?.question ? { question: question.value } : {}),
         group: group.value.trim(),
         automatic,
-        goal: numeric.checked ? { max: max.checked, unit: unit.value.trim(), target: target.valueAsNumber } : undefined,
+        goal: numeric.checked ? { max: max.checked, unit: unit.value.trim(), target: type === "free" ? (item?.goal?.target ?? 1) : target.valueAsNumber } : undefined,
       };
       if (previous?.type === "weekly" && plan.type === "weekly" && previous.period) plan.period = previous.period;
       save.disabled = true;

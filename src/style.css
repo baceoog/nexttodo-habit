@@ -288,7 +288,17 @@ button:disabled {
   cursor: default;
   opacity: 0.42;
 }
-button:enabled:hover {
+/* Calendar fills encode the record and determine the date's text contrast. */
+@media (hover: hover) {
+  .cal .day:is(.done, .extra):hover:not(.today),
+  .annual .sq:enabled:hover {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 30%, transparent);
+  }
+  .cal .day.today:is(.done, .extra):hover {
+    box-shadow: inset 0 0 0 3px currentColor;
+  }
+}
+button:enabled:hover:not(:where(.day.done, .day.extra, .annual .sq)) {
   background-color: var(--nt-press);
 }
 button.primary {
@@ -336,10 +346,28 @@ strong {
   background: var(--nt-primary-container);
   font-weight: 600;
 }
-.options .jump {
-  margin-left: auto;
-  color: var(--nt-primary);
+@property --percent {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
+.matrix .corner.jump {
+  color: var(--nt-primary);
+  border-radius: 0;
+}
+.matrix button:has(.undo-mark) {
+  position: relative;
+}
+.undo-mark {
+  position: absolute;
+  pointer-events: none;
+  color: var(--c);
+}
+.all-done { color: var(--nt-primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .matrix .corner.reveal { animation: corner-in 150ms ease-out; }
+}
+@keyframes corner-in { from { opacity: 0; } }
 .matrix {
   container-type: inline-size;
   display: flex;
@@ -397,6 +425,9 @@ strong {
 }
 .habit span {
   min-width: 0;
+}
+.habit:has(.event-icon) b {
+  color: color-mix(in srgb, var(--c) 25%, var(--nt-text));
 }
 .habit b {
   display: block;
@@ -834,4 +865,16 @@ button.detail-back:active {
   .calendar-editor .cal {
     gap: 1px;
   }
+}
+
+.event-icon {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  color: var(--nt-text);
+  background: color-mix(in srgb, var(--nt-text) 14%, transparent);
+  font: bold 16px system-ui;
+  pointer-events: none;
 }

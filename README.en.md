@@ -27,8 +27,8 @@ Alternatively, choose **Install from file** and select the release asset `plugin
 | Feature | What you can do |
 | --- | --- |
 | Manage habits | Add descriptions, colors and groups. Drag to reorder, pause or archive habits. |
-| Plan | Choose daily, selected weekdays, intervals or weekly targets. Set numeric goals. |
-| Check in | Check in from the Next panel, filter pending and completed habits, backfill dates, add notes or skip days. |
+| Plan | Choose daily, selected weekdays, intervals, weekly targets or Flexible. Log numeric values in any mode. |
+| Check in | Check in from the Next panel, scroll through history and jump back to today, backfill dates, add notes or skip days. |
 | Review | See monthly success rates, best streaks and a yearly heatmap with subtle outlines around each month. |
 | Manage data | View habit counts and storage use, import a Loop CSV ZIP and compress history automatically or manually. |
 
@@ -38,6 +38,8 @@ Alternatively, choose **Install from file** and select the release asset `plugin
 2. Tap today's cell to check in. Tap again to undo. Tap the ring for details. Hold and drag it to reorder habits, or focus a habit and press Alt + Up/Down. The home panel lists today's pending habits or shows “Nothing pending today”.
 3. Select a habit to see the calendar. Select the month title to open NextTodo’s date picker. Right-click a date or use **Notes / skip** to edit a record. On a phone, choose **Edit check-ins** below the annual heatmap for larger cells.
 
+Scroll horizontally to browse history. When today leaves the screen, select **Today** in the top-left corner. Checking in updates only the affected cells and habit progress.
+
 Open **Settings → Help → Check-in symbols** in the plugin for the full key.
 
 | Mark | Meaning |
@@ -46,6 +48,14 @@ Open **Settings → Help → Check-in symbols** in the plugin for the full key.
 | Hollow check | Rest day or target already met. No extra check-in counted. |
 | Circle / cross | Pending / missed |
 | Check with a plus / dash | Extra completion / skipped day |
+
+## Flexible check-ins
+
+Choose **Flexible** for occasional events such as trips, haircuts or movie nights. Recorded dates light up. Empty days stay blank and never count as misses. These habits stay out of the Next panel.
+
+- A regular check-in counts once per day. For multiple events per day, enable **Numeric habit** at creation and enter the daily total. Changing 2 to 3 adds just one to the total.
+- The `#` icon identifies habits with a running total. Details show totals for the selected month, selected year and all time, plus days since the last entry. The heatmap counts days with entries.
+- Switching to Flexible keeps your records and hides misses from earlier schedules. Switching back to a schedule applies it from that day forward.
 
 ## Schedules and insights
 

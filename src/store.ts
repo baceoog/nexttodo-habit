@@ -19,7 +19,7 @@ export const conflicts = new Map<string, Entry[]>();
 let keys: string[] = [];
 function index(item: Item, log: Log) {
   state.logs.set(item.id, log);
-  state.checks.set(item.id, new Set(Object.keys(log).filter((d) => achieved(item, log[d]))));
+  state.checks.set(item.id, new Set(Object.keys(log).filter((d) => achieved(item, log[d], d))));
 }
 export async function read() {
   const request = ++sequence;
