@@ -1,4 +1,4 @@
-# 习惯 · Habit
+# 习惯追踪 · Habit Tracker
 
 <!-- github -->
 [English](README.en.md) · [安装包](https://github.com/baceoog/nexttodo-habit/releases/latest/download/plugin.zip) · [反馈问题](https://github.com/baceoog/nexttodo-habit/issues)
@@ -17,7 +17,7 @@
 
 ## 安装
 
-在 NextTodo 的「设置 → 插件 → 添加插件」中粘贴 `https://github.com/baceoog/nexttodo-habit`，确认安装。通过仓库安装可接收更新。
+在 NextTodo 的「设置 → 插件 → 添加插件」中粘贴 `https://github.com/baceoog/nexttodo-habit`，确认安装。安装后从「习惯」入口打开。通过仓库安装可接收更新。
 
 也可从 Release 下载 `plugin.zip`，选择「从文件安装」，无需解压。文件版和仓库版的插件 ID 不同，数据不会自动互通。已有记录时请先备份，再切换安装来源。
 <!-- endgithub -->

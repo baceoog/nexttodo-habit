@@ -1,11 +1,11 @@
 {
   "name": {
-    "zh": "习惯",
-    "en": "Habit"
+    "zh": "习惯追踪",
+    "en": "Habit Tracker"
   },
   "description": {
-    "zh": "轻量习惯追踪，支持灵活计划、自动休息日、热力图、连续记录、历史压缩和 Loop 数据导入",
-    "en": "Lightweight habit tracking with flexible schedules, rest days, heatmaps, streaks, history compression and Loop import"
+    "zh": "支持多种打卡频率和自由打卡，提供自动休息日、习惯强度、年度热力图、连续记录、数值统计及 Loop 数据导入。",
+    "en": "Track habits with flexible schedules, automatic rest days, habit scores, yearly heatmaps, streaks, numeric goals and Loop import."
   },
   "author": {
     "name": "baceoog",
@@ -13,7 +13,7 @@
   },
   "homepage": "https://github.com/baceoog/nexttodo-habit",
   "license": "MIT",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "api": "1.0",
   "categories": [
     "habit",

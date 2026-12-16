@@ -1,4 +1,4 @@
-# Habit for NextTodo
+# Habit Tracker for NextTodo
 
 <!-- github -->
 [中文](README.md) · [Download](https://github.com/baceoog/nexttodo-habit/releases/latest/download/plugin.zip) · [Report an issue](https://github.com/baceoog/nexttodo-habit/issues)
@@ -17,7 +17,7 @@ Screenshots show fictional records in a simulated NextTodo theme.
 
 ## Install
 
-Open **Settings → Plugins → Add plugin** in NextTodo. Paste `https://github.com/baceoog/nexttodo-habit` and confirm to receive updates from GitHub.
+Open **Settings → Plugins → Add plugin** in NextTodo. Paste `https://github.com/baceoog/nexttodo-habit` and confirm to receive updates from GitHub. Open **Habit** in the app to get started.
 
 Alternatively, choose **Install from file** and select the release asset `plugin.zip` without extracting it. File and GitHub installs use separate plugin IDs. Back up your records before switching sources. Data does not transfer automatically.
 <!-- endgithub -->
@@ -69,7 +69,7 @@ Choose **Flexible** for occasional events such as trips, haircuts or movie night
 
 Choose **Import habits** in plugin settings and select a complete Loop Habit Tracker CSV ZIP. Preview the list before importing. Existing names are skipped. Keep your original backup because CSV cannot represent every schedule. Habit data export is not supported.
 
-Habit requests no extra permissions, reads no NextTodo tasks and contacts no third-party services. NextTodo stores your records and manages sync. Keep personal logs and backups out of public issues.
+Habit Tracker requests no extra permissions, reads no NextTodo tasks and contacts no third-party services. NextTodo stores your records and manages sync. Keep personal logs and backups out of public issues.
 
 Storage settings show usage and offer quarterly or manual compression. The most recent 30 days stay uncompressed. Older new entries are grouped by quarter. Compression does not encrypt records. If offline edits conflict, open the date and choose which version to keep.
 
