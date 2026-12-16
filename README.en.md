@@ -17,7 +17,7 @@ Screenshots show fictional records in a simulated NextTodo theme.
 
 ## Install
 
-Open **Settings → Plugins → Add plugin** in NextTodo. Paste `https://github.com/baceoog/nexttodo-habit` and confirm to receive updates from GitHub. Open **Habit** in the app to get started.
+Open **Settings → Plugins → Add plugin** in NextTodo. Paste `https://github.com/baceoog/nexttodo-habit` and confirm to receive updates from GitHub. Open **Habit Tracker** in the app to get started.
 
 Alternatively, choose **Install from file** and select the release asset `plugin.zip` without extracting it. File and GitHub installs use separate plugin IDs. Back up your records before switching sources. Data does not transfer automatically.
 <!-- endgithub -->
