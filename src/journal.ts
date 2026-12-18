@@ -1,17 +1,23 @@
+import { backLayer, guardChanges } from "./back";
 import { today } from "./date";
 import { observed, conflicts, logOf, record, type Item } from "./store";
 import { button, el, tr } from "./ui";
 import { isFree, type Entry } from "./records";
 import "./journal.css";
 
-export function popup(title: string) {
+export function popup(title: string, dismiss?: () => void) {
   const dialog = el("dialog", "journal");
+  const close = dismiss ?? (() => dialog.close());
   const head = el("div", "journal-head");
   head.append(
     el("strong", "", title),
-    button(tr("关闭", "Close"), () => dialog.close()),
+    button(tr("关闭", "Close"), close),
   );
   dialog.append(head);
+  if (dismiss) dialog.oncancel = (event) => {
+    event.preventDefault();
+    close();
+  };
   dialog.onclose = () => dialog.remove();
   dialog.addEventListener("click", (event) => {
     if (event.target !== dialog) return;
@@ -22,7 +28,7 @@ export function popup(title: string) {
       event.clientY < rect.top ||
       event.clientY > rect.bottom
     )
-      dialog.close();
+      close();
   });
   document.body.append(dialog);
   return dialog;
@@ -30,7 +36,7 @@ export function popup(title: string) {
 
 export function journal(item: Item, date: string, refresh: () => void) {
   if (date > today()) return;
-  const dialog = popup(item.name);
+  const dialog = popup(item.name, () => dismiss());
   const parents = observed(item.id,date);
   const original = logOf(item.id)[date] ?? {};
   const input = el("input");
@@ -59,6 +65,11 @@ export function journal(item: Item, date: string, refresh: () => void) {
   }
   const error = el("div", "error");
   let busy = false;
+  const dismiss = guardChanges(
+    () => dialog.close(),
+    () => note.value !== (original.note ?? "") || input.value !== (original.value?.toString() ?? ""),
+    () => busy,
+  );
   async function save(entry: Entry) {
     if (busy) return;
     busy = true;
@@ -108,5 +119,7 @@ export function journal(item: Item, date: string, refresh: () => void) {
     actions.append(button(tr("清除状态", "Clear status"), () => save(withNote())));
   dialog.append(note, actions, error);
   dialog.showModal();
+  const release = backLayer(tr("打卡记录", "Check-in"), dismiss);
+  dialog.addEventListener("close", release, { once: true });
   if (item.goal) input.focus();
 }

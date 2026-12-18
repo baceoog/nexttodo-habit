@@ -1,3 +1,4 @@
+import { backLayer } from "./back";
 import { sortable } from "./sort";
 import { maintain } from "./archive";
 import "./style.css";
@@ -64,6 +65,18 @@ function navigate(direction: "push" | "pop", render: () => void) {
     if (transition !== current) return;
     transition = undefined;
     delete state.slide;
+  });
+}
+
+let releaseDetail: (() => void) | undefined;
+function leaveDetail() {
+  if (editing || navigating || !active || document.querySelector("dialog[open]")) return;
+  releaseDetail?.();
+  releaseDetail = undefined;
+  navigate("pop", () => {
+    active = "";
+    recordMode = false;
+    draw();
   });
 }
 
@@ -241,6 +254,7 @@ function overview() {
       "",
       () => navigate("push", () => {
         active = item.id;
+        releaseDetail = backLayer(tr("习惯详情", "Habit details"), leaveDetail);
         picked = undefined;
         month = today().slice(0, 7);
         draw();
@@ -389,6 +403,8 @@ function editCalendar(item: Item) {
   }
   render(month, picked);
   dialog.showModal();
+  const release = backLayer(tr("编辑打卡", "Edit check-ins"), () => dialog.close());
+  dialog.addEventListener("close", release, { once: true });
 }
 
 function detail(item: Item) {
@@ -401,16 +417,14 @@ function detail(item: Item) {
   const plan = rules.at(-1)!.plan;
   const stats = summary(h, month, checks);
   const bar = el("div", "bar");
-  const back = button("", () => navigate("pop", () => {
-    active = "";
-    recordMode = false;
-    draw();
-  }), "detail-back");
+  const back = button("", leaveDetail, "detail-back");
   back.innerHTML = `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
     <path d="M15.5 5 8.5 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
   back.setAttribute("aria-label", tr("返回习惯列表", "Back to habits"));
-  bar.append(back, button(tr("编辑", "Edit"), () => edit(item)));
+  if (typeof nt.ui.onBack === "function") bar.style.justifyContent = "flex-end";
+  else bar.append(back);
+  bar.append(button(tr("编辑", "Edit"), () => edit(item)));
   const card = el("section", "card");
   card.style.setProperty("--c", colorVar(item.color));
   const top = el("div", "profile");
@@ -521,6 +535,8 @@ function draw() {
   const item = live().find((i) => i.id === active);
   if (item) detail(item);
   else {
+    releaseDetail?.();
+    releaseDetail = undefined;
     active = "";
     overview();
   }

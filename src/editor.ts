@@ -1,3 +1,4 @@
+import { backLayer, guardChanges } from "./back";
 import { effective, unpack } from "./records";
 import { today } from "./date";
 import { revise, type Plan } from "./schedule";
@@ -19,7 +20,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   root.replaceChildren(card);
   const head = el("div", "bar");
   head.append(
-    button(tr("取消", "Cancel"), exit),
+    button(tr("取消", "Cancel"), () => cancel()),
     el("strong", "", item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit")),
   );
   function field(title: string, control: HTMLElement) {
@@ -221,7 +222,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
             ...opts,
           });
         } else await addItem(n, color, [{ from: automatic ? today() : from, plan }], opts);
-        exit();
+        finish();
       } catch {
         error.textContent = tr("保存失败，请重试", "Save failed. Try again.");
         save.disabled = false;
@@ -243,7 +244,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
             return;
           try {
             await removeItem(item);
-            exit();
+            finish();
           } catch {
             error.textContent = tr("删除失败", "Delete failed");
           }
@@ -251,6 +252,20 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
         "error",
       ),
     );
+  const values = () => JSON.stringify([
+    name.value, question.value, description.value, group.value, numeric.checked, color, type,
+    numeric.checked && [unit.value, target.value, max.checked],
+    type === "weekdays" && [...days].sort(),
+    (type === "weekly" || type === "interval") && number.value,
+    type === "interval" && rolling.checked, automatic, !automatic && from,
+  ]);
+  const initial = values();
+  const cancel = guardChanges(finish, () => values() !== initial, () => save.disabled);
+  const release = backLayer(item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit"), cancel);
+  function finish() {
+    release();
+    exit();
+  }
   if (!item) name.focus();
 }
 

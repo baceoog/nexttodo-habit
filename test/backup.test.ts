@@ -1,0 +1,140 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { strToU8, zipSync, unzipSync } from "fflate";
+import { backupZip, readBackup, snapshot, preview, restore } from "../src/backup.ts";
+import { digest, compact } from "../src/archive.ts";
+import { pack } from "../src/records.ts";
+import { loopZip, readLoop } from "../src/loop.ts";
+import { live, state, trashed, logOf, record, read } from "../src/store.ts";
+
+const day = "2025-10-01";
+function setup() {
+  const db = new Map<string, unknown>();
+  let id = 0;
+  const storage = {
+    keys: async () => [...db.keys()],
+    get: async (k: string) => structuredClone(db.get(k)),
+    set: async (k: string, v: unknown) => {
+      db.set(k, structuredClone(v));
+    },
+    remove: async (k: string) => {
+      db.delete(k);
+    },
+  };
+  Object.assign(globalThis, { nt: { storage, id: async () => "fresh" + ++id } });
+  const item = {
+    color: "chart-2",
+    name: "A",
+    group: "sample",
+    createdAt: 1,
+    order: 2,
+    description: "记录",
+    rules: [
+      { from: day, plan: { type: "weekdays", days: [1, 3, 5, 7] } },
+      { from: "2026-01-01", plan: { type: "free" } },
+    ],
+    pauses: [{ from: "2025-11-01", to: "2025-11-04" }],
+    origin: "Loop",
+    base: pack({ entries: { [day]: { flag: "yes" }, "2025-10-02": { flag: "auto" } }, scores: { [day]: 0.7 } }),
+  };
+  db.set("item:a", item);
+  db.set("item:b", { ...item, name: "B", archived: true, order: 1, goal: { unit: "km", max: false, target: 1 } });
+  db.set("item:c", { ...item, name: "C", deletedAt: Date.now() });
+  db.set("e:a:" + day + ":rev", {});
+  db.set("d:b:" + day, { value: 1.235, note: "ü,🌱" });
+  db.set("c:a:2025-10-03", true);
+  db.set("o:a", 0);
+  return { db, storage, item };
+}
+const noop = () => {};
+test("full backup round trip preserves Loop flags, cleared days, archives, pauses, free, order and numbers", async () => {
+  const { db } = setup();
+  await compact("2026-12-01", true);
+  const orig = await snapshot();
+  const data = (await readBackup(await backupZip(orig)))!;
+  assert.equal(data.length, 2);
+  db.clear();
+  await restore(data, "replace", "[]", noop);
+  assert.deepEqual(await snapshot(), orig);
+  await record(live()[0], day, { flag: "yes" });
+  await read();
+  assert.equal(logOf(live()[0].id)[day].flag, "yes");
+  await compact("2026-12-01", true);
+});
+test("default skips normalized duplicates, merge retains edits and explicitly cleared dates", async () => {
+  const { db } = setup();
+  const data = await snapshot();
+  data[0].item.name = " Ａ ";
+  data[0].log[day] = { flag: "yes" };
+  data[0].cleared = [];
+  data[0].log["2025-10-02"] = { note: "foreign" };
+  data[0].log["2025-10-09"] = { note: "new" };
+  db.delete("item:b");
+  const expected = JSON.stringify(await snapshot());
+  assert.equal(preview(data, "new").length, 1);
+  await restore(data, "merge", expected, noop);
+  await read();
+  assert.equal(live().length, 2);
+  assert.equal(logOf("a")[day], undefined);
+  assert.equal(logOf("a")["2025-10-02"].flag, "auto");
+  assert.equal(logOf("a")["2025-10-09"].note, "new");
+  assert.deepEqual(preview(data, "merge"), []);
+});
+test("Loop is auto detected and malformed, tampered or future backups fail closed", async () => {
+  setup();
+  const data = await snapshot();
+  const loop = loopZip(live(), state.logs);
+  assert.equal(await readBackup(loop), undefined);
+  assert.equal(readLoop(loop).length, 2);
+  const f = unzipSync(await backupZip(data));
+  f["checksum.txt"][0] ^= 1;
+  await assert.rejects(readBackup(zipSync(f)));
+  const payload = JSON.stringify({ format: "nexttodo-habit", version: 2, habits: data });
+  await assert.rejects(
+    readBackup(zipSync({ "habit-tracker.json": strToU8(payload), "checksum.txt": strToU8(await digest(payload)) })),
+  );
+  data[0].item.rules![0].from = "2026-02-30";
+  await assert.rejects(backupZip(data));
+  await assert.rejects(backupZip([]));
+});
+test("replace keeps old habits recoverable and verifies new ones", async () => {
+  setup();
+  const data = await snapshot();
+  await restore(data, "replace", JSON.stringify(data), noop);
+  assert.deepEqual(await snapshot(), data);
+  assert.equal(trashed().length, 3);
+});
+test("stale preview, quota and unresolved edits block writes", async () => {
+  const { db } = setup();
+  const data = await snapshot(),
+    expected = JSON.stringify(data);
+  db.set("o:a", 25);
+  await assert.rejects(restore(data, "replace", expected, noop), /Data changed/);
+  db.set("o:a", 0);
+  db.set("padding", "x".repeat(1000000));
+  await assert.rejects(restore(data, "replace", expected, noop), /space/);
+  db.set("e:a:" + day + ":peer", { flag: "yes" });
+  await assert.rejects(snapshot(), /conflicting/);
+  assert.equal(live().length, 2);
+});
+test("failure retiring originals restores previous items", async () => {
+  const { db, storage } = setup();
+  const data = await snapshot(),
+    old = new Map(db);
+  const set = storage.set;
+  storage.set = async (k, v) => {
+    if (k === "item:b") throw Error("offline");
+    await set(k, v);
+  };
+  await assert.rejects(restore(data, "replace", JSON.stringify(data), noop), /Interrupted/);
+  for (const [k, v] of old) assert.deepEqual(db.get(k), v);
+});
+test("concurrent edits during staging prevent retiring existing habits", async () => {
+  const { db } = setup();
+  const data = await snapshot();
+  await assert.rejects(
+    restore(data, "replace", JSON.stringify(data), () => db.set("e:a:2025-12-31:new", { flag: "yes" })),
+  );
+  await read();
+  assert.ok(live().some((i) => i.id === "a"));
+});

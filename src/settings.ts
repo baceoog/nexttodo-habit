@@ -1,6 +1,6 @@
 import { maintain, due, bytes, type Batch, type Schedule } from "./archive";
 import "./style.css";
-import { importLoop } from "./transfer";
+import { importHabits, exportHabits } from "./transfer";
 import { button, mark, statusName, tr } from "./ui";
 import { colorVar, daysLeft, live, read, restoreItem, tidy, trashed } from "./store";
 
@@ -149,11 +149,20 @@ function draw() {
     trash.append(r);
   }
   const stats = el("div", "group");
-  const importRow = row(tr("导入习惯", "Import habits"), "Loop CSV ZIP");
-  importRow.setAttribute("clickable", "");
-  importRow.setAttribute("chevron", "");
-  importRow.addEventListener("click", () => importLoop(() => void read().then(draw)));
-  stats.append(importRow, row(t.items, String(live().length)));
+  function transferRow(label: string, arrow: string, action: () => void) {
+    const control = button(label, action, "transfer-link");
+    control.setAttribute("aria-haspopup", "dialog");
+    control.insertAdjacentHTML("afterbegin", `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 3v11 ${arrow}"/>
+    </svg>`);
+    return control;
+  }
+  stats.append(
+    transferRow(tr("导入习惯", "Import habits"), "M7.5 9.5 12 14l4.5-4.5", () => importHabits(() => void read().then(draw))),
+    transferRow(tr("导出习惯", "Export habits"), "M7.5 7.5 12 3l4.5 4.5", exportHabits),
+    row(t.items, String(live().length)),
+  );
   const storage = el("div", "group");
   box.replaceChildren(
     el("h2", "", t.stats),

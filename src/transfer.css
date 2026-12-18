@@ -1,0 +1,189 @@
+.group .transfer-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 4px;
+  text-align: start;
+}
+.transfer-link svg {
+  color: var(--nt-primary);
+  flex: none;
+}
+.transfer-link + .transfer-link::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 38px;
+  border-top: 1px solid var(--nt-outline-variant);
+}
+.transfer-link + nt-row {
+  box-shadow: inset 0 1px 0 var(--nt-outline-variant);
+}
+.transfer-link:active {
+  background: var(--nt-press);
+}
+
+.journal.transfer[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.45;
+  --tint: color-mix(in srgb, var(--nt-primary) 12%, transparent);
+  --line: 1px solid var(--nt-outline-variant);
+}
+.transfer .journal-head {
+  padding: 8px 8px 6px 18px;
+  flex-wrap: nowrap;
+}
+.journal.transfer .journal-head button {
+  width: 44px;
+  flex-shrink: 0;
+  color: var(--nt-text-variant);
+  font-size: 23px;
+  border-radius: 50%;
+}
+.journal.transfer .journal-head button:focus-visible {
+  outline: 2px solid var(--nt-primary);
+  outline-offset: -5px;
+}
+.transfer-content {
+  min-height: 0;
+  padding: 2px 18px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.transfer-content > :not(:empty) + :not(:empty) {
+  margin-top: 12px;
+}
+.transfer-picker,
+.transfer-row,
+.transfer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.transfer-picker {
+  background: var(--nt-surface-container);
+  border-radius: 14px;
+  padding: 6px 6px 6px 14px;
+}
+.transfer-name {
+  font-size: 14px;
+  display: -webkit-box;
+  text-wrap: balance;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.journal.transfer button.pick-zip {
+  background: var(--tint);
+  border-radius: 10px;
+  flex: none;
+  font-weight: 600;
+}
+.transfer-modes {
+  border: var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.transfer label.transfer-mode {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.transfer-mode + .transfer-mode,
+.transfer-row + .transfer-row {
+  border-top: var(--line);
+}
+.transfer-mode:has(:checked) {
+  background: var(--tint);
+  color: var(--nt-primary);
+  font-weight: 600;
+}
+.transfer .transfer-mode input[type="radio"] {
+  flex: 0 0 18px;
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--nt-primary);
+}
+.transfer-list summary {
+  cursor: pointer;
+  color: var(--nt-primary);
+  line-height: 40px;
+  font-size: 14px;
+}
+.transfer-row {
+  padding: 8px 0;
+}
+.transfer-row .note {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.transfer-actions:not(:empty) {
+  flex: none;
+  padding: 12px 18px 16px;
+  border-top: var(--line);
+}
+.journal.transfer .transfer-actions button {
+  flex: 1;
+  border-radius: 24px;
+  font-weight: 600;
+}
+.journal.transfer .transfer-actions .primary {
+  color: var(--nt-on-primary);
+  background: var(--nt-primary);
+}
+.transfer-success {
+  text-align: center;
+  padding: 6px 0 12px;
+}
+.transfer-success > span {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  color: var(--nt-primary);
+  font-size: 24px;
+  background: var(--tint);
+}
+.transfer-success .note {
+  margin-top: 4px;
+}
+.transfer .transfer-warning {
+  color: var(--nt-error);
+}
+.journal.transfer button.transfer-format {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 14px;
+  width: 100%;
+  padding: 14px;
+  text-align: left;
+  color: var(--nt-text);
+  border: var(--line);
+  border-radius: 14px;
+}
+.transfer-format span:last-child {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+  font-size: 22px;
+  color: var(--nt-text-variant);
+}
+.transfer .transfer-format:enabled:hover,
+.transfer .transfer-mode:hover {
+  background-color: var(--tint);
+}

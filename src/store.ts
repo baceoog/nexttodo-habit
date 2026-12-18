@@ -14,6 +14,7 @@ export const logOf = (id: string) => state.logs.get(id) ?? {};
 export const historyFor = (item: Item) => history(item, logOf(item.id));
 const itemKey = (id: string) => "item:" + id;
 let sequence = 0;
+export const cleared = new Set<string>();
 const versions = new Map<string, string[]>();
 export const conflicts = new Map<string, Entry[]>();
 let keys: string[] = [];
@@ -60,9 +61,10 @@ export async function read() {
         } else changes.set(k, v as Entry);
       }),
   );
-  if (request !== sequence) return;
+  if (request !== sequence) return false;
   keys = all;
   versions.clear();
+  cleared.clear();
   conflicts.clear();
   for (const [key, edits] of revisions) {
     const replaced = new Set([...edits.values()].flatMap((e) => e.parents ?? []));
@@ -85,9 +87,13 @@ export async function read() {
     const log = state.logs.get(id);
     if (!log) continue;
     if (Object.keys(e).length) log[d] = e;
-    else delete log[d];
+    else {
+      cleared.add(key);
+      delete log[d];
+    }
   }
   for (const i of items) index(i, logOf(i.id));
+  return true;
 }
 const busy = new Set<string>();
 // Imported history stays immutable. A cleared date uses an empty override to mask the original.

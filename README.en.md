@@ -30,7 +30,7 @@ Alternatively, choose **Install from file** and select the release asset `plugin
 | Plan | Choose daily, selected weekdays, intervals, weekly targets or Flexible. Log numeric values in any mode. |
 | Check in | Check in from the Next panel, scroll through history and jump back to today, backfill dates, add notes or skip days. |
 | Review | See monthly success rates, best streaks and a yearly heatmap with subtle outlines around each month. |
-| Manage data | View habit counts and storage use, import a Loop CSV ZIP and compress history automatically or manually. |
+| Manage data | View habit counts and storage use, back up and restore habits, exchange Loop CSV files and compress history automatically or manually. |
 
 ## First check-in
 
@@ -67,7 +67,11 @@ Choose **Flexible** for occasional events such as trips, haircuts or movie night
 
 ## Import and privacy
 
-Choose **Import habits** in plugin settings and select a complete Loop Habit Tracker CSV ZIP. Preview the list before importing. Existing names are skipped. Keep your original backup because CSV cannot represent every schedule. Habit data export is not supported.
+Use the system back gesture, Back button or desktop breadcrumbs on supported versions of NextTodo. Leaving an edited habit or note prompts you before discarding unsaved changes.
+
+Choose **Export habits**, select a full backup or Loop CSV and tap **Save ZIP**. On supported devices, choose **Share backup** to select a recipient in the system share sheet. Saving requires NextTodo plugin API 1.2. Older versions can still import. Full backups include archived habits, schedules, entries and notes, excluding trash and app settings. Keep the unencrypted ZIP private. Loop CSV cannot represent every schedule.
+
+**Import habits** detects both ZIP formats and skips duplicate names by default. Full backups also support merging missing dates for unique matches with the same name and unit, or replacing all habits after confirmation. Originals stay in trash for seven days. Sync all devices and back up first. Keep the page open and avoid concurrent edits during restore.
 
 Habit Tracker requests no extra permissions, reads no NextTodo tasks and contacts no third-party services. NextTodo stores your records and manages sync. Keep personal logs and backups out of public issues.
 

@@ -44,6 +44,7 @@ function decode(value: string, note: string, numeric: boolean): Entry {
   const entry: Entry = note ? { note } : {};
   if (["", "-1", "UNKNOWN"].includes(value)) return entry;
   if (value === "SKIP") entry.flag = "skip";
+  else if (value === "YES_AUTO" || value === "YES_MANUAL") entry.flag = flags[value];
   else if (numeric) {
     const n = Number(value === "NO" ? "0" : value);
     if (!Number.isFinite(n) || n < 0) throw Error("Invalid Loop value: " + value);
@@ -209,7 +210,7 @@ export function loopZip(items: Item[], logs: Map<string, Log>, now = today()) {
           ? "SKIP"
           : (log[d]?.flag && log[d].flag !== "auto") || log[d]?.value !== undefined
             ? encode(log[d])
-            : h.auto.has(d) || (!i.goal && (h.covered(d) || (s === "rest" && !(d in (data.scores ?? {})))))
+            : !i.goal && (h.auto.has(d) || h.covered(d) || (s === "rest" && !(d in (data.scores ?? {}))))
               ? "YES_AUTO"
               : "UNKNOWN";
       score = data.scores?.[d] ?? (h.trend.has(d) ? h.trend.get(d)! / 100 : score);
