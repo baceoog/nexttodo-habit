@@ -1,9 +1,9 @@
 import { backLayer, guardChanges } from "./back";
-import { effective, unpack } from "./records";
+import { descriptionChanges, effective, habitDescription } from "./records";
 import { today } from "./date";
 import { revise, type Plan } from "./schedule";
 import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
-import { button, el, say, tr, week } from "./ui";
+import { button, el, say, tr, week, zh } from "./ui";
 
 export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const prior = item ? effective(item, logOf(item.id)) : [];
@@ -13,32 +13,55 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   let type = previous?.type ?? "daily";
   const days = new Set(previous?.type === "weekdays" ? previous.days : [1, 3, 5, 7]);
   const name = el("input");
-  name.maxLength = 200;
+
   name.placeholder = tr("例如，健身", "e.g. Workout");
   name.value = item?.name ?? "";
+  const initialName = name.value;
   const card = el("section", "card form");
   root.replaceChildren(card);
   const head = el("div", "bar");
-  head.append(
-    button(tr("取消", "Cancel"), () => cancel()),
-    el("strong", "", item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit")),
-  );
+  head.append(button(tr("取消", "Cancel"), () => cancel()));
+  if (typeof nt.ui.onBack !== "function") head.append(el("strong", "", item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit")));
   function field(title: string, control: HTMLElement) {
     card.append(el("h2", "", title), control);
     control.setAttribute("aria-label", title);
   }
   card.append(head);
-  field(tr("习惯名称", "Habit name"), name);
-  const source = item && unpack(item);
-  const question = el("textarea");
-  if (source?.question) {
-    question.value = item?.question ?? source.question;
-    field(tr("Loop 提问", "Loop question"), question);
+  const title = tr("习惯名称", "Habit name");
+  const heading = el("h2", "bar", title);
+  const counter = el("span", "note");
+  heading.append(counter);
+  const hint = el("div", "note");
+  hint.id = "habit-name-hint";
+  name.setAttribute("aria-label", title);
+  name.setAttribute("aria-describedby", hint.id);
+  card.append(heading, name, hint);
+  function checkName() {
+    const value = name.value.trim();
+    const characters = typeof Intl.Segmenter === "function"
+      ? Array.from(new Intl.Segmenter().segment(value), part => part.segment)
+      : Array.from(value);
+    const units = characters.reduce((sum, c) => sum + (/^[\x20-\x7e]$/.test(c) ? 1 : 2), 0);
+    const unchanged = item && name.value === initialName;
+    const invalid = units > 16 && !unchanged;
+    counter.textContent = units === characters.length * 2 && (units || zh())
+      ? units / 2 + "/8" : units + "/16";
+    hint.textContent = invalid
+      ? tr("最多 8 个汉字或 16 个英文字符，混排时每个汉字算 2 个字符。", "Use up to 16 characters. Each Chinese character counts as two.")
+      : units > 16
+        ? tr("原名称可保留，改名时限 8 个汉字或 16 个英文字符。", "You can keep this name. The limit applies when renaming.")
+        : units > 10 ? tr("较长名称在首页可能显示不全。", "Long names may be shortened on the overview.") : "";
+    hint.hidden = !hint.textContent;
+    hint.classList.toggle("error", invalid);
+    name.setAttribute("aria-invalid", String(invalid));
+    return !invalid;
   }
+  name.oninput = checkName;
+  checkName();
   const description = el("textarea");
   description.rows = 3;
   description.placeholder = tr("可选，写下目标、步骤或打卡标准", "Optional goals, steps or criteria");
-  description.value = item?.description ?? source?.description ?? "";
+  description.value = item ? habitDescription(item) : "";
   field(tr("习惯描述", "Description"), description);
   const palette = el("div");
   function colors(c: string) {
@@ -173,9 +196,13 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const save = button(
     tr("保存", "Save"),
     async () => {
-      const n = name.value.trim();
+      if (!checkName()) {
+        name.focus();
+        return;
+      }
+      const n = item && name.value === initialName ? item.name : name.value.trim();
       if (!n) return (error.textContent = tr("请填写名称", "Enter a name"));
-      if (live().some((i) => i.name === n && i.id !== item?.id))
+      if (n !== item?.name && live().some((i) => i.name === n && i.id !== item?.id))
         return (error.textContent = tr("名称已存在", "Name already exists"));
       if (type === "weekdays" && !days.size) return (error.textContent = tr("至少选择一天", "Select at least one day"));
       const count = number.valueAsNumber;
@@ -192,8 +219,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       if (numeric.checked && type !== "free" && (!target.validity.valid || !Number.isFinite(target.valueAsNumber)))
         return (error.textContent = tr("请输入有效目标", "Invalid target"));
       const opts = {
-        description: description.value,
-        ...(source?.question ? { question: question.value } : {}),
+        ...descriptionChanges(item, description.value),
         group: group.value.trim(),
         automatic,
         goal: numeric.checked ? { max: max.checked, unit: unit.value.trim(), target: type === "free" ? (item?.goal?.target ?? 1) : target.valueAsNumber } : undefined,
@@ -253,7 +279,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       ),
     );
   const values = () => JSON.stringify([
-    name.value, question.value, description.value, group.value, numeric.checked, color, type,
+    name.value, description.value, group.value, numeric.checked, color, type,
     numeric.checked && [unit.value, target.value, max.checked],
     type === "weekdays" && [...days].sort(),
     (type === "weekly" || type === "interval") && number.value,

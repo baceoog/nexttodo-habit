@@ -92,35 +92,68 @@ export async function read() {
       delete log[d];
     }
   }
+  for (const { item, date, entry } of pending.values()) {
+    const log = state.logs.get(item.id);
+    if (log) put(log, date, entry);
+  }
   for (const i of items) index(i, logOf(i.id));
   return true;
 }
-const busy = new Set<string>();
-// Imported history stays immutable. A cleared date uses an empty override to mask the original.
+type Pending = { item: Item; date: string; entry: Entry; saved?: Entry; task: Promise<void> };
+const pending = new Map<string, Pending>();
+function put(log: Log, date: string, entry?: Entry) {
+  if (entry && Object.keys(entry).length) log[date] = entry;
+  else delete log[date];
+}
 export const observed = (id: string, date: string) => versions.get("d:" + id + ":" + date) ?? [];
-export async function record(item: Item, d: string, entry: Entry, parents = observed(item.id, d)) {
+export function record(item: Item, d: string, entry: Entry, parents = observed(item.id, d)) {
   const key = "d:" + item.id + ":" + d;
-  if (busy.has(key)) return;
-  busy.add(key);
-  const log = logOf(item.id),
-    old = log[d];
-  const rev = revision();
-  if (Object.keys(entry).length) log[d] = entry;
-  else delete log[d];
+  const log = logOf(item.id);
+  const old = log[d];
+  put(log, d, entry);
   index(item, log);
-  try {
-    await nt.storage.set("e:" + item.id + ":" + d + ":" + rev, parents.length ? { ...entry, parents } : entry);
-    if (versions.get(key) === parents || (!versions.has(key) && !parents.length)) {
-      versions.set(key, [rev]);
-      conflicts.delete(key);
-    } else await read();
-  } catch (e) {
-    if (old) log[d] = old;
-    else delete log[d];
-    index(item, log);
-    throw e;
-  } finally {
-    busy.delete(key);
+  const active = pending.get(key);
+  if (active) {
+    active.entry = entry;
+    return active.task;
+  }
+  const job: Pending = { item, date: d, entry, saved: old, task: Promise.resolve() };
+  pending.set(key, job);
+  job.task = flush();
+  return job.task;
+
+  async function flush() {
+    try {
+      for (;;) {
+        const current = job.entry;
+        const rev = revision();
+        await nt.storage.set("e:" + item.id + ":" + d + ":" + rev, parents.length ? { ...current, parents } : current);
+        job.saved = current;
+        const heads = observed(item.id, d);
+        if (heads === parents || (!heads.length && !parents.length)) {
+          versions.set(key, [rev]);
+          conflicts.delete(key);
+        } else {
+          if (JSON.stringify(current) === JSON.stringify(job.entry)) {
+            pending.delete(key);
+            await read();
+            return;
+          }
+          await read();
+        }
+        if (JSON.stringify(current) === JSON.stringify(job.entry)) break;
+        // Follow our own edit chain without superseding concurrent edits from another device.
+        parents = observed(item.id, d);
+        if (parents.length !== 1 || parents[0] !== rev) parents = [rev];
+      }
+    } catch (error) {
+      const latest = logOf(item.id);
+      put(latest, d, job.saved);
+      index(item, latest);
+      throw error;
+    } finally {
+      if (pending.get(key) === job) pending.delete(key);
+    }
   }
 }
 export function toggle(id: string, date: string) {

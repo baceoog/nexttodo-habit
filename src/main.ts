@@ -10,7 +10,7 @@ import { monthNav } from "./month-nav";
 import { monthWeeks } from "./month";
 import { shift, summary, weekday, type History, type Status } from "./schedule";
 import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
-import { effective, eventStats, unpack } from "./records";
+import { effective, eventStats, habitDescription } from "./records";
 import { journal, popup } from "./journal";
 import { insights } from "./insights";
 import { button, describe, el, mark, statusName, tr, week } from "./ui";
@@ -260,16 +260,21 @@ function overview() {
     name.dataset.habit = item.id;
     const label = el("span", "");
     const unit = item.goal?.unit || tr("次", "");
-    const describeRow = (h: History) => h.nextDue ? progress(h) : [
-      h.free ? tr("本月 ", "This month ") + eventStats(logOf(item.id), now.slice(0, 7), now).monthly + (unit ? " " + unit : "") : h.strength + "%",
-      progress(h),
-      item.group,
-      item.pauses?.at(-1) && !item.pauses.at(-1)?.to ? tr("暂停中", "Paused") : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    const detail = describeRow(h);
-    const subtitle = el("small", "", detail);
+    const subtitle = el("small");
+    function updateSubtitle(h: History) {
+      const pause = item.pauses?.at(-1);
+      const paused = pause && !pause.to;
+      const total = h.free ? eventStats(logOf(item.id), now.slice(0, 7), now).monthly : undefined;
+      const stat = total === undefined ? h.strength + "%" : tr("本月 ", "This month ") + total + (unit ? " " + unit : "");
+      const text = paused ? tr("暂停中", "Paused") : h.nextDue ? progress(h) :
+        [stat, progress(h), item.group].filter(Boolean).join(" · ");
+      subtitle.classList.toggle("empty-month", !paused && total === 0);
+      if (subtitle.textContent !== text) {
+        subtitle.textContent = text;
+        name.title = item.name + " · " + text;
+      }
+    }
+    updateSubtitle(h);
     label.append(el("b", "", item.name), subtitle);
     name.title = item.name + " · " + detail;
     const grip = el("span","grip");
@@ -318,11 +323,7 @@ function overview() {
     updateCells();
     updates.set(item.id, (date) => {
       row.h = historyFor(item);
-      const text = describeRow(row.h);
-      if (subtitle.textContent !== text) {
-        subtitle.textContent = text;
-        name.title = item.name + " · " + text;
-      }
+      updateSubtitle(row.h);
       const from = circle.style.getPropertyValue("--percent");
       const to = row.h.strength + "%";
       if (!row.h.free && from !== to) {
@@ -419,7 +420,6 @@ function detail(item: Item) {
   const h = historyFor(item);
   const checks = doneOf(item.id);
   const log = logOf(item.id);
-  const source = unpack(item);
   const rules = effective(item, log);
   const plan = rules.at(-1)!.plan;
   const stats = summary(h, month, checks);
@@ -528,7 +528,7 @@ function detail(item: Item) {
   }, () => editCalendar(item));
   statsCard.style.setProperty("--c", colorVar(item.color));
   root.append(statsCard);
-  const text = [item.question ?? source.question, item.description ?? source.description].filter(Boolean).join("\n");
+  const text = habitDescription(item);
   if (text) root.append(el("div", "card source-text", text));
 }
 

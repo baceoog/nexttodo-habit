@@ -222,6 +222,7 @@ export async function restore(habits: Habit[], mode: Mode, expected: string, pro
   if (size > 1000000) throw Error("空间不足，未写入 / Not enough space");
   if (JSON.stringify(await snapshot()) !== expected) throw Error(changed);
   const retired: string[] = [];
+  const staged: string[] = [];
   const originalIds = new Set(old.map((i) => i.id));
   const originalKeys = (keys: string[]) => keys.filter((k) => originalIds.has(k.split(":")[1])).sort();
   let n = 0;
@@ -238,18 +239,47 @@ export async function restore(habits: Habit[], mode: Mode, expected: string, pro
           if (!same(await db.get(k), before.get(k))) throw Error(changed);
         retired.push(key);
       }
+      if (mode === "replace" && !before.has(key)) staged.push(key);
       await db.set(key, JSON.parse(JSON.stringify(value)));
       if (!equivalent(await db.get(key), value)) throw Error(changed);
       progress(++n);
     }
   } catch {
+    let intact = true;
     for (const key of retired.reverse()) {
       try {
         const original = before.get(key);
-        if (original != null && equivalent(await db.get(key), writes.get(key))) await db.set(key, original);
+        const current = await db.get(key);
+        if (original != null && equivalent(current, writes.get(key))) await db.set(key, original);
+        if (!equivalent(await db.get(key), original)) intact = false;
       } catch {
-        /* Original stays recoverable in Recently deleted. */
+        intact = false;
       }
+    }
+    // Only discard staged copies after verifying the originals. Keep any copy edited elsewhere.
+    if (mode === "replace" && intact) {
+      const keep = new Set<string>();
+      const attempted = new Set(staged);
+      for (const key of await db.keys()) {
+        if (!attempted.has(key)) keep.add(key.split(":")[1]);
+      }
+      for (const key of staged.reverse()) {
+        const id = key.split(":")[1];
+        if (keep.has(id)) {
+          intact = false;
+          continue;
+        }
+        try {
+          const current = await db.get(key);
+          if (current == null) continue;
+          if (!equivalent(current, writes.get(key))) throw Error(changed);
+          await db.remove(key);
+        } catch {
+          keep.add(id);
+          intact = false;
+        }
+      }
+      if (intact) throw Error("恢复中断，已回滚 / Interrupted. Changes rolled back.");
     }
     throw Error("恢复中断，可能已写入部分数据，请检查列表和最近删除 / Interrupted. Check habits and recently deleted.");
   }

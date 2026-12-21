@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { zipSync, strToU8 } from "fflate";
 import { readLoop, loopZip, unique } from "../src/loop.ts";
-import { effective, history, unpack, achieved, type Item, type Log } from "../src/records.ts";
+import { descriptionChanges, habitDescription, pack, effective, history, unpack, achieved, type Item, type Log } from "../src/records.ts";
 import { read, record, logOf, doneOf, toggle } from "../src/store.ts";
 
 const now = "2026-12-14";
@@ -124,4 +124,22 @@ test("imported edits and undo survive reload without changing the original archi
   await read();
   assert.equal(logOf("0")["2025-02-03"].note, "changed");
   assert.deepEqual(unpack(habit), original);
+});
+
+test("combined description preserves Loop fields until edited, including explicit clears", () => {
+  const original = { question: "Prompt", description: "First\nSecond", entries: {} };
+  const item = { id: "1", name: "Sample", createdAt: 1, color: "chart-1", order: 1, base: pack(original) };
+  assert.equal(habitDescription(item), "Prompt\nFirst\nSecond");
+  assert.equal(habitDescription({ ...item, question: "" }), original.description);
+  assert.equal(habitDescription({ ...item, description: "" }), original.question);
+  assert.equal(habitDescription({ ...item, question: " First\r\nSecond " }), original.description);
+  assert.deepEqual(descriptionChanges(item, habitDescription(item)), {});
+  for (const value of ["New text", ""]) {
+    const edited = { ...item, ...descriptionChanges(item, value) };
+    assert.equal(habitDescription(edited), value);
+    assert.deepEqual(unpack(edited), original);
+    const exported = unpack(readLoop(loopZip([edited], new Map(), now), now)[0]);
+    assert.equal(exported.description, value);
+    assert.equal(exported.question, "");
+  }
 });

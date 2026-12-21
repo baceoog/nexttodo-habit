@@ -40,6 +40,23 @@ export function unpack(item: Pick<Item, "base">): Archive {
   archives.set(item, archive);
   return archive;
 }
+export function habitDescription(item: Item) {
+  const source = unpack(item);
+  const question = item.question ?? source.question ?? "";
+  const description = item.description ?? source.description ?? "";
+  const normalize = (text: string) => text.trim().replace(/\r\n?/g, "\n");
+  if (!normalize(question) || normalize(question) === normalize(description)) return description;
+  if (!normalize(description)) return question;
+  return question + "\n" + description;
+}
+
+// Leave both Loop fields intact unless the combined text was actually edited.
+export function descriptionChanges(item: Item | undefined, value: string) {
+  if (!item) return { description: value };
+  if (habitDescription(item).replace(/\r\n?/g, "\n") === value) return {};
+  return item.question || unpack(item).question ? { question: "", description: value } : { description: value };
+}
+
 export function isFree(item: Item, date: string) {
   const rules = item.rules;
   return (rules?.filter(r => r.from <= date).at(-1) ?? rules?.[0])?.plan.type === "free";

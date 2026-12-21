@@ -407,6 +407,7 @@ strong {
   text-overflow: ellipsis;
   color: color-mix(in srgb, var(--c) 70%, var(--nt-text));
 }
+.habit small.empty-month { opacity: .78; }
 .habit small {
   color: var(--nt-text-variant);
   font-variant-numeric: tabular-nums;

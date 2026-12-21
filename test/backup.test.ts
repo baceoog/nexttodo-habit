@@ -127,7 +127,9 @@ test("failure retiring originals restores previous items", async () => {
     await set(k, v);
   };
   await assert.rejects(restore(data, "replace", JSON.stringify(data), noop), /Interrupted/);
-  for (const [k, v] of old) assert.deepEqual(db.get(k), v);
+  assert.deepEqual(db, old);
+  await read();
+  assert.equal(live().length, 2);
 });
 test("concurrent edits during staging prevent retiring existing habits", async () => {
   const { db } = setup();
@@ -137,4 +139,61 @@ test("concurrent edits during staging prevent retiring existing habits", async (
   );
   await read();
   assert.ok(live().some((i) => i.id === "a"));
+});
+
+test("rapid taps survive refresh, coalesce, and roll back only the failed write", async () => {
+  const { db, storage } = setup();
+  const { toggle, doneOf, conflicts } = await import("../src/store.ts");
+  await read();
+  const d = "2026-12-13";
+  const set = storage.set;
+  let fail = false;
+  let release!: () => void;
+  storage.set = async (key, value) => {
+    await new Promise<void>(resolve => { release = resolve; });
+    if (fail) throw Error("offline");
+    await set(key, value);
+  };
+  const first = toggle("a", d);
+  const second = toggle("a", d);
+  await read();
+  assert.equal(doneOf("a").has(d), false);
+  const third = toggle("a", d);
+  release();
+  await Promise.all([first, second, third]);
+  await read();
+  assert.equal(doneOf("a").has(d), true);
+  assert.equal([...db.keys()].filter(k => k.startsWith("e:a:" + d)).length, 1);
+  for (fail of [false, true]) {
+    const task = toggle("a", d);
+    toggle("a", d);
+    const firstRelease = release;
+    const shouldFail = fail;
+    fail = false;
+    firstRelease();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fail = shouldFail;
+    release();
+    if (fail) await assert.rejects(task, /offline/);
+    else await task;
+    assert.equal(doneOf("a").has(d), !fail);
+    await read();
+    assert.equal(doneOf("a").has(d), !fail);
+    assert.equal(conflicts.size, 0);
+  }
+});
+
+test("rollback keeps a new copy touched by another device", async () => {
+  const { db, storage } = setup();
+  const data = await snapshot();
+  const set = storage.set;
+  storage.set = async (key, value) => {
+    if (key === "item:b") throw Error("offline");
+    await set(key, value);
+    if (key === "item:fresh1") db.set("c:fresh1:2026-12-12", true);
+  };
+  await assert.rejects(restore(data, "replace", JSON.stringify(data), noop), /Interrupted/);
+  assert.ok(db.has("item:fresh1"));
+  assert.ok(db.has("c:fresh1:2026-12-12"));
+  assert.ok(!db.has("item:fresh2"));
 });
