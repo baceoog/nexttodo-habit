@@ -844,8 +844,9 @@ button.detail-back:active {
   width: 25px;
   height: 25px;
   border-radius: 50%;
-  color: var(--nt-text);
-  background: color-mix(in srgb, var(--nt-text) 14%, transparent);
-  font: bold 16px system-ui;
+  color: color-mix(in srgb, var(--c) 60%, var(--nt-text));
+  background: color-mix(in srgb, currentColor 12%, transparent);
   pointer-events: none;
 }
+
+.matrix .event-icon svg { width: 14px; height: 14px; }

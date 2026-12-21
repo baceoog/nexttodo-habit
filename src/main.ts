@@ -87,6 +87,13 @@ function redrawCheck(item: Item, date?: string) {
   else draw();
 }
 
+function sparkleIcon() {
+  const icon = el("i", "event-icon");
+  icon.innerHTML = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">' +
+    '<path d="M11.2 1.4Q12 -1.4 12.8 1.4C14.4 8.1 15.9 9.6 22.6 11.2Q25.4 12 22.6 12.8C15.9 14.4 14.4 15.9 12.8 22.6Q12 25.4 11.2 22.6C9.6 15.9 8.1 14.4 1.4 12.8Q-1.4 12 1.4 11.2C8.1 9.6 9.6 8.1 11.2 1.4Z"/></svg>';
+  return icon;
+}
+
 function animateCheck(b: HTMLButtonElement, before: HTMLButtonElement, date: string) {
   const icon = b.firstElementChild;
   if (b.dataset.date === date && b.ariaPressed === "true") {
@@ -253,7 +260,7 @@ function overview() {
     name.dataset.habit = item.id;
     const label = el("span", "");
     const unit = item.goal?.unit || tr("次", "");
-    const describeRow = (h: History) => [
+    const describeRow = (h: History) => h.nextDue ? progress(h) : [
       h.free ? tr("本月 ", "This month ") + eventStats(logOf(item.id), now.slice(0, 7), now).monthly + (unit ? " " + unit : "") : h.strength + "%",
       progress(h),
       item.group,
@@ -266,7 +273,7 @@ function overview() {
     label.append(el("b", "", item.name), subtitle);
     name.title = item.name + " · " + detail;
     const grip = el("span","grip");
-    const circle = h.free ? el("i", "event-icon", "#") : ring(h);
+    const circle = h.free ? sparkleIcon() : ring(h);
     grip.append(circle);
     grip.title = tr("点击查看详情 · 长按拖动排序 · Alt + ↑/↓", "Tap for details · Hold to reorder · Alt + ↑/↓");
     name.append(grip, label);
@@ -293,6 +300,17 @@ function overview() {
           const focused = document.activeElement === old.button;
           old.button.replaceWith(b);
           if (focused) b.focus({ preventScroll: true });
+          if (row.h.free && animateDate === d) {
+            const star = circle.querySelector("svg");
+            star?.getAnimations().forEach(a => a.cancel());
+            if (s === "done" && old.button.ariaPressed !== "true") {
+              star?.animate([
+                { transform: "scale(1)", filter: "brightness(1)" },
+                { transform: "scale(1.2)", filter: "brightness(1.4)", offset: 0.35 },
+                { transform: "scale(1)", filter: "brightness(1)" },
+              ], { duration: 380, easing: "ease-out" });
+            }
+          }
           if (animateDate) animateCheck(b, old.button, animateDate);
         }
       }
