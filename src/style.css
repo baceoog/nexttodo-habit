@@ -1,34 +1,5 @@
 @import "./selection.css";
 
-/* Clip the underlying snapshot at the moving edge on translucent themes. */
-@keyframes habit-slide {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
-@keyframes habit-under {
-  from { transform: translateX(0); clip-path: inset(0); opacity: 1; }
-  to { transform: translateX(-28%); clip-path: inset(0 72% 0 0); opacity: .6; }
-}
-:root[data-slide]::view-transition-group(root) {
-  animation: none;
-}
-:root[data-slide]::view-transition-old(root),
-:root[data-slide]::view-transition-new(root) {
-  mix-blend-mode: normal;
-  animation: habit-under 360ms cubic-bezier(.2, 0, 0, 1) both;
-}
-:root[data-slide="push"]::view-transition-new(root),
-:root[data-slide="pop"]::view-transition-old(root) {
-  animation-name: habit-slide;
-  z-index: 1;
-  box-shadow: -20px 0 40px color-mix(in srgb, var(--nt-text) 8%, transparent);
-}
-:root[data-slide="pop"]::view-transition-old(root),
-:root[data-slide="pop"]::view-transition-new(root) {
-  animation-direction: reverse;
-  animation-timing-function: cubic-bezier(1, 0, .8, 1);
-}
-
 [hidden] {
   display: none !important;
 }

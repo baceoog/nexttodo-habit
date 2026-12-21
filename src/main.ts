@@ -25,52 +25,39 @@ let group = "";
 let archived = false;
 let recordMode = false;
 let listTop = 0;
-let transition: ViewTransition | undefined;
-let navigating = false;
-let fallback: Animation | undefined;
+let slide: Animation | undefined;
 
+// Commit the page and native back layer synchronously. An interrupted slide never owns navigation.
 function navigate(direction: "push" | "pop", render: () => void) {
-  if (navigating) return;
-  transition?.skipTransition();
-  fallback?.cancel();
   if (direction === "push" && !active) {
     listTop = root.querySelector(".matrix")?.scrollTop ?? 0;
     offset = root.querySelector(".scroll")?.scrollLeft ?? offset;
   }
-  const update = () => {
-    render();
-    const matrix = root.querySelector(".matrix");
-    if (matrix) matrix.scrollTop = listTop;
-    document.documentElement.scrollTop = 0;
-  };
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
-  if (!document.startViewTransition) {
-    update();
-    fallback = root.animate(
-      [{ transform: `translateX(${direction === "push" ? 100 : -28}%)`, opacity: 0.6 },
+  render();
+  const matrix = root.querySelector(".matrix");
+  if (matrix) matrix.scrollTop = listTop;
+  document.documentElement.scrollTop = 0;
+
+  try {
+    slide?.cancel();
+    slide = undefined;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !root.animate) return;
+    slide = root.animate(
+      [{ transform: direction === "push" ? "translateX(100%)" : "translateX(-28%)", opacity: 0.6 },
        { transform: "none", opacity: 1 }],
-      { duration: 360, easing: "ease-out" },
+      { duration: 250, easing: "cubic-bezier(.2, 0, 0, 1)" },
     );
-    return;
+    // Cancelling a running Web Animation rejects its finished promise.
+    void slide.finished.catch(() => {});
+  } catch {
+    // Older WebViews can reject animation setup. The destination is already visible.
+    slide = undefined;
   }
-  const state = document.documentElement.dataset;
-  state.slide = direction;
-  navigating = true;
-  const current = document.startViewTransition(() => {
-    navigating = false;
-    update();
-  });
-  transition = current;
-  void current.finished.finally(() => {
-    if (transition !== current) return;
-    transition = undefined;
-    delete state.slide;
-  });
 }
 
 let releaseDetail: (() => void) | undefined;
 function leaveDetail() {
-  if (editing || navigating || !active || document.querySelector("dialog[open]")) return;
+  if (editing || !active || document.querySelector("dialog[open]")) return;
   releaseDetail?.();
   releaseDetail = undefined;
   navigate("pop", () => {
@@ -81,6 +68,7 @@ function leaveDetail() {
 }
 
 function edit(item?: Item) {
+  if (editing) return;
   navigate("push", () => {
     refreshOverview = undefined;
     editing = true;
@@ -253,6 +241,7 @@ function overview() {
     const name = button(
       "",
       () => navigate("push", () => {
+        if (active || editing || !name.isConnected) return;
         active = item.id;
         releaseDetail = backLayer(tr("习惯详情", "Habit details"), leaveDetail);
         picked = undefined;
