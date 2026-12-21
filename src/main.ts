@@ -254,7 +254,7 @@ function overview() {
     const label = el("span", "");
     const unit = item.goal?.unit || tr("次", "");
     const describeRow = (h: History) => [
-      h.free ? tr("累计 ", "Total ") + eventStats(logOf(item.id), now.slice(0, 7), now).total + (unit ? " " + unit : "") : h.strength + "%",
+      h.free ? tr("本月 ", "This month ") + eventStats(logOf(item.id), now.slice(0, 7), now).monthly + (unit ? " " + unit : "") : h.strength + "%",
       progress(h),
       item.group,
       item.pauses?.at(-1) && !item.pauses.at(-1)?.to ? tr("暂停中", "Paused") : "",
