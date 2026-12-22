@@ -60,10 +60,12 @@ test("schedule survives persistence, synchronization, rename, trash and restore"
 });
 test("completion sound follows committed transitions, not taps, notes or failed writes", async () => {
   const sounds: string[] = [];
+  let enabled: boolean | undefined;
   let fail = false;
   const ui = { sound: async (name: string) => { sounds.push(name); } };
   Object.assign(globalThis, { nt: {
     ui, id: async () => "sound-test",
+    device: { storage: { get: async (key: string) => key === "checkin-sound" ? enabled : undefined } },
     storage: {
       keys: async () => [],
       set: async () => { if (fail) throw Error("offline"); },
@@ -89,6 +91,15 @@ test("completion sound follows committed transitions, not taps, notes or failed 
   await record(item, date, { value: 5 });
   await record(item, date, { value: 6 });
   assert.deepEqual(sounds, ["done", "done"]);
+  enabled = false;
+  await record(item, date, { value: 0 });
+  await record(item, date, { value: 7 });
+  assert.ok(doneOf(item.id).has(date));
+  assert.deepEqual(sounds, ["done", "done"]);
+  enabled = true;
+  await record(item, date, { value: 0 });
+  await record(item, date, { value: 7 });
+  assert.deepEqual(sounds, ["done", "done", "done"]);
   ui.sound = async () => { throw Error("unavailable"); };
   await record(item, date, { value: 0 });
   await record(item, date, { value: 7 });

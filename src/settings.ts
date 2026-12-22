@@ -2,7 +2,7 @@ import { maintain, due, bytes, type Batch, type Schedule } from "./archive";
 import "./style.css";
 import { importHabits, exportHabits } from "./transfer";
 import { groupCard as card, button, mark, statusName, tr } from "./ui";
-import { colorVar, daysLeft, live, read, restoreItem, tidy, trashed } from "./store";
+import { colorVar, daysLeft, live, read, restoreItem, soundKey, tidy, trashed } from "./store";
 
 const TEXT = {
   zh: {
@@ -40,6 +40,35 @@ function row(label: string, value: string) {
   v.slot = "end";
   r.append(v);
   return r;
+}
+
+function feedbackCard() {
+  const label = tr("打卡音效", "Check-in sound");
+  const setting = el("nt-row", "", label);
+  const note = el("span", "", tr("仅对这台设备生效，开启后跟随应用音效设置。", "On this device only. When on, follows app sound settings."));
+  note.slot = "sub";
+  const toggle = el("nt-switch");
+  toggle.slot = "end";
+  toggle.setAttribute("aria-label", label);
+  toggle.setAttribute("disabled", "");
+  nt.device.storage.get(soundKey).then(value => {
+    toggle.toggleAttribute("checked", value !== false);
+    toggle.removeAttribute("disabled");
+  }).catch(() => { note.textContent = tr("无法读取音效设置", "Couldn’t load sound settings"); });
+  toggle.addEventListener("change", async () => {
+    const enabled = toggle.hasAttribute("checked");
+    toggle.setAttribute("disabled", "");
+    try {
+      await nt.device.storage.set(soundKey, enabled);
+    } catch {
+      toggle.toggleAttribute("checked", !enabled);
+      nt.ui.toast(say().failed);
+    } finally {
+      toggle.removeAttribute("disabled");
+    }
+  });
+  setting.append(note, toggle);
+  return card(tr("交互反馈", "Feedback"), setting);
 }
 
 async function storageInfo(group: HTMLElement) {
@@ -175,6 +204,7 @@ function draw() {
   const help = card(tr("标记说明", "Check-in symbols"));
   help.append(markGuide());
   box.replaceChildren(stats, transfers, storage, trash, help);
+  if (nt.device?.storage && typeof nt.ui.sound === "function") storage.before(feedbackCard());
   void storageInfo(storage).catch(() => (storage.textContent = say().failed));
 }
 

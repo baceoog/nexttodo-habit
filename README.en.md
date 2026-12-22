@@ -39,7 +39,7 @@ Open **Habit Tracker**. With NextTodo plugin API 1.5, successful check-ins use t
 ### First check-in
 
 1. Choose **New habit**, enter a name, pick a color and set a schedule. Statistics start with your first record by default. You can backfill earlier dates.
-2. Tap today's cell to check in. Tap again to undo. Tap the ring for details. Hold and drag it to reorder habits, or focus a habit and press Alt + Up/Down. The home panel lists today's pending habits or shows “Nothing pending today”.
+2. Tap today's cell to check in. Tap again to undo. Tap the waves or star for details. Hold and drag it to reorder habits, or focus a habit and press Alt + Up/Down. The home panel lists today's pending habits or shows “Nothing pending today”.
 3. Select a habit to see the calendar. Select the month title to open NextTodo’s date picker. Long-press or right-click a date to edit notes or skip a day. On a phone, choose **Edit check-ins** below the annual heatmap for larger cells.
 
 Scroll horizontally to browse history. When today leaves the screen, select **Today** in the top-left corner. Checking in updates only the affected cells and habit progress.
@@ -58,7 +58,7 @@ See **Check-in symbols** at the bottom of the plugin settings for the full key.
 Choose **Flexible** for occasional events such as trips, haircuts or movie nights. Recorded dates light up. Empty days stay blank and never count as misses. These habits stay out of the Next panel.
 
 - A regular check-in counts once per day. For multiple events per day, enable **Numeric habit** at creation and enter the daily total. Changing 2 to 3 adds just one to the total.
-- The four-point star shows this month’s total. Details show totals for the selected month, selected year and all time, plus days since the last entry. The heatmap counts days with entries.
+- The four-point star defaults to this month’s total. Choose a yearly total, all-time total or days since the last check-in in the habit editor. Details show totals for the selected month, selected year and all time, plus days since the last entry. The heatmap counts days with entries.
 - Switching to Flexible keeps your records and hides misses from earlier schedules. Switching back to a schedule applies it from that day forward.
 
 ### Schedules and insights
@@ -67,7 +67,7 @@ Choose **Flexible** for occasional events such as trips, haircuts or movie night
 - **Intervals**. A ten-day interval completed on the 1st covers the 2nd through the 10th. The next check-in is due on the 11th. Choose fixed intervals to keep the original schedule.
 - **Weekly goals**. Weeks run Monday through Sunday. Streaks count consecutive successful weeks.
 - **Numeric goals**. Set a unit and a minimum or maximum. Values support three decimal places.
-- **Review**. The ring shows recent consistency. Open a habit to see monthly success, the annual heatmap and up to five best streaks. Organize habits with groups, pauses and archiving.
+- **Review**. The waves show recent consistency. Open a habit to see monthly success, the annual heatmap and up to five best streaks. Organize habits with groups, pauses and archiving.
 
 ## Settings
 

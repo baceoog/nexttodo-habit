@@ -109,3 +109,36 @@ export function mark(s: Status) {
   svg.append(path);
   return svg;
 }
+
+export function mousePan(scroll: HTMLElement) {
+  let drag: { id: number; x: number; left: number } | undefined;
+  let moved = false;
+  scroll.onpointerdown = e => {
+    moved = false;
+    if (e.pointerType !== "mouse" || e.button !== 0 || e.target === scroll) return;
+    drag = { id: e.pointerId, x: e.clientX, left: scroll.scrollLeft };
+  };
+  scroll.onpointermove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!(e.buttons & 1)) return end();
+    const delta = drag.x - e.clientX;
+    if (!moved) {
+      if (Math.abs(delta) < 6) return;
+      moved = true;
+      scroll.setPointerCapture(e.pointerId);
+      scroll.classList.add("panning");
+    }
+    scroll.scrollLeft = drag.left + delta;
+  };
+  function end() {
+    drag = undefined;
+    scroll.classList.remove("panning");
+  }
+  scroll.onpointerup = scroll.onpointercancel = scroll.onlostpointercapture = end;
+  scroll.addEventListener("click", e => {
+    if (moved && e.detail) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+}

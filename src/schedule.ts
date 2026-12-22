@@ -57,6 +57,7 @@ export function evaluate(
   const trend = new Map<string, number>();
   const states = new Map<string, Status>();
   const results = new Map<string, boolean>();
+  const streakDates = new Map<number, string>();
   let streak = 0,
     best = 0,
     strength = 0;
@@ -68,6 +69,7 @@ export function evaluate(
     strength += 0.05 * (Number(success) - strength);
     trend.set(date, Math.round(strength * 100));
     streak = success ? streak + 1 : 0;
+    if ([7, 30, 100, 365].includes(streak) && !streakDates.has(streak)) streakDates.set(streak, date);
     if (streak === 1) runs.push({ from: date, to: date, count: 1 });
     else if (streak > 1) Object.assign(runs.at(-1)!, { to: date, count: streak });
     best = Math.max(best, streak);
@@ -81,10 +83,12 @@ export function evaluate(
       // Counts of weeks and counts of individual occurrences cannot be added.
       streak = best = 0;
       runs.length = 0;
+      streakDates.clear();
     }
     if (plan.type === "free") {
       streak = best = strength = 0;
       runs.length = 0;
+      streakDates.clear();
       for (const d of dates) states.set(d, checks.has(d) ? "done" : skips.has(d) ? "skip" : "off");
       continue;
     }
@@ -174,6 +178,7 @@ export function evaluate(
   return {
     status,
     bestRuns,
+    streakDates,
     currentRun,
     free: rules.at(-1)?.plan.type === "free",
     weekly: rules.at(-1)?.plan.type === "weekly",

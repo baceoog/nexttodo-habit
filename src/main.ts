@@ -1,3 +1,4 @@
+import tideSvg from "../icon.svg?raw";
 import { backLayer } from "./back";
 import { sortable } from "./sort";
 import { maintain } from "./archive";
@@ -12,8 +13,8 @@ import { shift, summary, weekday, type History, type Status } from "./schedule";
 import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
 import { effective, eventStats, habitDescription } from "./records";
 import { hosted, hostDialog, journal, popup } from "./journal";
-import { insights } from "./insights";
-import { backButton, button, groupCard, describe, el, formattedText, mark, statusName, tr, week } from "./ui";
+import { checkinGoals, insights, milestones, noteCard } from "./insights";
+import { backButton, button, groupCard, describe, el, formattedText, mark, mousePan, statusName, tr, week } from "./ui";
 
 const root = document.querySelector("main")!;
 let active = "",
@@ -21,6 +22,7 @@ let active = "",
   offset = 0;
 let picked: string | undefined;
 let month = today().slice(0, 7);
+let heatYear: string | undefined;
 let group = "";
 let archived = false;
 let listTop = 0;
@@ -87,8 +89,8 @@ function redrawCheck(item: Item, date?: string) {
 
 function sparkleIcon() {
   const icon = el("i", "event-icon");
-  icon.innerHTML = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">' +
-    '<path d="M11.2 1.4Q12 -1.4 12.8 1.4C14.4 8.1 15.9 9.6 22.6 11.2Q25.4 12 22.6 12.8C15.9 14.4 14.4 15.9 12.8 22.6Q12 25.4 11.2 22.6C9.6 15.9 8.1 14.4 1.4 12.8Q-1.4 12 1.4 11.2C8.1 9.6 9.6 8.1 11.2 1.4Z"/></svg>';
+  icon.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">' +
+    '<path d="M11.35 1Q12 -1 12.65 1C14 8.8 15.2 10 23 11.35Q25 12 23 12.65C15.2 14 14 15.2 12.65 23Q12 25 11.35 23C10 15.2 8.8 14 1 12.65Q-1 12 1 11.35C8.8 10 10 8.8 11.35 1Z"/></svg>';
   return icon;
 }
 
@@ -148,48 +150,37 @@ function cell(item: Item, d: string, s: Status, editDay?: (date: string) => void
   if (d === today()) b.classList.add("today");
   return b;
 }
-function ring(h: History) {
-  const e = el("i", "ring");
-  e.style.setProperty("--percent", h.strength + "%");
-  e.title = tr("习惯强度 ", "Strength ") + h.strength + "%";
-  return e;
+function tideIcon(h: History) {
+  const icon = el("i", "tide-icon");
+  icon.innerHTML = tideSvg;
+  const svg = icon.querySelector("svg")!;
+  svg.setAttribute("aria-hidden", "true");
+  const outline = svg.querySelector("path")!;
+  outline.style.opacity = ".22";
+  // The logo stores its waves top first. Fill from the bottom up.
+  const waves = outline.getAttribute("d")!.split("M").slice(1).reverse();
+  waves.forEach((wave, index) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M" + wave);
+    path.setAttribute("pathLength", "100");
+    path.style.setProperty("--start", String(index * 100));
+    svg.append(path);
+  });
+  updateTide(icon, h.strength);
+  return icon;
+}
+
+function updateTide(icon: HTMLElement, strength: number, animate = false) {
+  const from = icon.style.getPropertyValue("--tide");
+  const to = String(strength);
+  if (from === to) return;
+  icon.style.setProperty("--tide", to);
+  icon.title = tr("习惯强度 ", "Strength ") + to + "%";
+  if (animate) icon.animate([{ "--tide": from }, { "--tide": to }], { duration: 350, easing: "ease-out" });
 }
 
 function progress(h: History) {
   return h.nextDue ? tr("下次 ", "Next ") + h.nextDue.slice(5).replace("-", "/") : h.progress;
-}
-
-function mousePan(scroll: HTMLElement) {
-  let drag: { id: number; x: number; left: number } | undefined;
-  let moved = false;
-  scroll.onpointerdown = e => {
-    moved = false;
-    if (e.pointerType !== "mouse" || e.button !== 0 || e.target === scroll) return;
-    drag = { id: e.pointerId, x: e.clientX, left: scroll.scrollLeft };
-  };
-  scroll.onpointermove = e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    if (!(e.buttons & 1)) return end();
-    const delta = drag.x - e.clientX;
-    if (!moved) {
-      if (Math.abs(delta) < 6) return;
-      moved = true;
-      scroll.setPointerCapture(e.pointerId);
-      scroll.classList.add("panning");
-    }
-    scroll.scrollLeft = drag.left + delta;
-  };
-  function end() {
-    drag = undefined;
-    scroll.classList.remove("panning");
-  }
-  scroll.onpointerup = scroll.onpointercancel = scroll.onlostpointercapture = end;
-  scroll.addEventListener("click", e => {
-    if (moved && e.detail) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }, true);
 }
 
 function overview() {
@@ -335,6 +326,7 @@ function overview() {
       () => navigate("push", () => {
         if (active || editing || !name.isConnected) return;
         active = item.id;
+        heatYear = undefined;
         releaseDetail = backLayer(tr("习惯详情", "Habit details"), leaveDetail);
         picked = undefined;
         month = today().slice(0, 7);
@@ -349,11 +341,24 @@ function overview() {
     function updateSubtitle(h: History) {
       const pause = item.pauses?.at(-1);
       const paused = pause && !pause.to;
-      const total = h.free ? eventStats(logOf(item.id), now.slice(0, 7), now).monthly : undefined;
-      const stat = total === undefined ? h.strength + "%" : tr("本月 ", "This month ") + total + (unit ? " " + unit : "");
+      let stat = h.strength + "%";
+      let empty = false;
+      if (h.free) {
+        const totals = eventStats(logOf(item.id), now.slice(0, 7), now);
+        const key = item.homeStat ?? "monthly";
+        if (key === "days") {
+          empty = totals.days === null;
+          stat = totals.days === null ? tr("暂无记录", "No check-ins") : totals.days === 0 ? tr("今天已打卡", "Today") :
+            tr("距上次 ", "") + totals.days + tr(" 天", "d ago");
+        } else {
+          const prefix = { monthly: tr("本月 ", "This month "), annual: tr("本年 ", "This year "), total: tr("累计 ", "Total ") };
+          empty = totals[key] === 0;
+          stat = prefix[key] + totals[key] + (unit ? " " + unit : "");
+        }
+      }
       const text = paused ? tr("暂停中", "Paused") : h.nextDue ? progress(h) :
         [stat, progress(h), item.group].filter(Boolean).join(" · ");
-      subtitle.classList.toggle("empty-month", !paused && total === 0);
+      subtitle.classList.toggle("empty-month", !paused && empty);
       if (subtitle.textContent !== text) {
         subtitle.textContent = text;
         name.title = item.name + " · " + text;
@@ -362,7 +367,7 @@ function overview() {
     updateSubtitle(h);
     label.append(el("b", "", item.name), subtitle);
     const grip = el("span","grip");
-    const circle = h.free ? sparkleIcon() : ring(h);
+    const circle = h.free ? sparkleIcon() : tideIcon(h);
     grip.append(circle);
     grip.title = tr("点击查看详情 · 长按拖动排序 · Alt + ↑/↓", "Tap for details · Hold to reorder · Alt + ↑/↓");
     name.append(grip, label);
@@ -397,14 +402,20 @@ function overview() {
           const focused = document.activeElement === old.button;
           old.button.replaceWith(b);
           if (focused) b.focus({ preventScroll: true });
+          if (!row.h.free && animateDate === d && s === "done" && old.button.ariaPressed !== "true") {
+            circle.querySelector("circle")?.animate(
+              [{ opacity: .22 }, { opacity: 1, filter: "brightness(1.6)" }, {}], 350
+            );
+          }
           if (row.h.free && animateDate === d) {
             const star = circle.querySelector("svg");
             star?.getAnimations().forEach(a => a.cancel());
             if (s === "done" && old.button.ariaPressed !== "true") {
               star?.animate([
-                { transform: "scale(1)", filter: "brightness(1)" },
-                { transform: "scale(1.2)", filter: "brightness(1.4)", offset: 0.35 },
-                { transform: "scale(1)", filter: "brightness(1)" },
+                { transform: "rotate(0deg) scale(1)" },
+                { transform: "rotate(14deg) scale(1.2)", offset: 0.35 },
+                { transform: "rotate(-3deg) scale(.96)", offset: 0.72 },
+                { transform: "rotate(0deg) scale(1)" },
               ], { duration: 380, easing: "ease-out" });
             }
           }
@@ -415,15 +426,18 @@ function overview() {
     updateCells();
     renderRows.push(() => updateCells(undefined, true));
     updates.set(item.id, (date) => {
+      const previous = row.h;
       row.h = historyFor(item);
-      updateSubtitle(row.h);
-      const from = circle.style.getPropertyValue("--percent");
-      const to = row.h.strength + "%";
-      if (!row.h.free && from !== to) {
-        circle.style.setProperty("--percent", to);
-        circle.title = tr("习惯强度 ", "Strength ") + to;
-        if (date) circle.animate([{ "--percent": from }, { "--percent": to }], { duration: 300, easing: "ease-out" });
+      if (date && doneOf(item.id).has(date) && !["done", "extra"].includes(previous.status(date)) &&
+          (checkinGoals.includes(doneOf(item.id).size) || row.h.streakDates.size > previous.streakDates.size)) {
+        circle.animate([
+          { transform: "scale(1)" },
+          { transform: "scale(1.14)", filter: "brightness(1.5)" },
+          { transform: "scale(1)" },
+        ], { duration: 540, easing: "ease-in-out" });
       }
+      updateSubtitle(row.h);
+      if (!row.h.free) updateTide(circle, row.h.strength, !!date);
       updateCells(date);
     });
   }
@@ -444,15 +458,21 @@ function overview() {
   list.append(overview, footer);
   root.append(list);
   sortable(table, rows.map(row => row.item), load);
+  let reveal = 0;
   function syncFooter() {
-    footer.style.visibility = table.scrollHeight - table.clientHeight - table.scrollTop <= 1 ? "visible" : "hidden";
+    // Transfer the trailing scroll space to the outside footer without changing the scroll range.
+    const remaining = table.scrollHeight - table.clientHeight - table.scrollTop;
+    const next = Math.max(0, Math.min(footer.offsetHeight, footer.offsetHeight - remaining));
+    if (next === reveal) return;
+    reveal = next;
+    list.style.setProperty("--revealed", next + "px");
   }
   table.onscroll = syncFooter;
   function syncLayout() {
     head.style.paddingRight = (table.offsetWidth - table.clientWidth) + "px";
-    syncFooter();
   }
   syncLayout();
+  syncFooter();
   mousePan(scroll);
   mousePan(timeline);
   const width = () => headers.values().next().value!.getBoundingClientRect().width;
@@ -505,6 +525,7 @@ function overview() {
   });
   resize.observe(scroll);
   resize.observe(table);
+  new ResizeObserver(() => requestAnimationFrame(syncFooter)).observe(list);
   syncCorner();
 }
 
@@ -566,9 +587,9 @@ function animateMonth(grid: HTMLElement, previous: string, period: string) {
   ], { duration: 200, easing: "ease-out" });
 }
 
-function editCalendar(item: Item) {
+function editCalendar(item: Item, period = month, selected = picked) {
   const title = tr("编辑打卡", "Edit check-ins");
-  if (hostDialog(title, { item: item.id, month, selected: picked ?? "" }, draw)) return;
+  if (hostDialog(title, { item: item.id, month: period, selected: selected ?? "" }, draw)) return;
   const dialog = popup(title);
   dialog.classList.add("calendar-editor");
   dialog.style.setProperty("--c", colorVar(item.color));
@@ -582,7 +603,7 @@ function editCalendar(item: Item) {
     button(tr("今天", "Today"), () => render(today().slice(0, 7), today())),
   );
   dialog.append(body, footer);
-  let visible = month;
+  let visible = period;
   function open(date: string) {
     const current = live().find(i => i.id === item.id);
     if (!current || !dialog.open || dialog.classList.contains("editing-day")) return;
@@ -677,7 +698,7 @@ function editCalendar(item: Item) {
   body.addEventListener("click", e => {
     if (suppress && e.detail) e.stopPropagation();
   }, true);
-  render(month > today().slice(0, 7) ? today().slice(0, 7) : month, picked);
+  render(period > today().slice(0, 7) ? today().slice(0, 7) : period, selected);
   if (hosted) {
     dialog.classList.add("host-content");
     dialog.querySelector(".journal-head")!.remove();
@@ -741,6 +762,7 @@ function detail(item: Item) {
     const height = viewport.getBoundingClientRect().height;
     const previous = month;
     month = target;
+    heatYear = undefined;
     picked = date;
     draw();
     const dates = root.querySelector<HTMLElement>(".cal");
@@ -815,32 +837,23 @@ function detail(item: Item) {
     description.append(formattedText(text));
     content.append(groupCard(tr("习惯描述", "Description"), description));
   }
-  const notes = Object.entries(log)
-    .filter(([date, entry]) => date.startsWith(month) && entry.note?.trim())
-    .sort(([left], [right]) => right.localeCompare(left));
-  if (notes.length) {
-    const list = groupCard(tr("本月备注", "Monthly notes"));
-    for (const [date, entry] of notes) {
-      const row = document.createElement("nt-row");
-      row.setAttribute("clickable", "");
-      const note = formattedText(entry.note!);
-      note.slot = "sub";
-      row.append(date, note);
-      row.onclick = event => {
-        if (!event.composedPath().some(node => node instanceof HTMLAnchorElement))
-          journal(item, date, draw);
-      };
-      list.append(row);
-    }
-    content.append(list);
-  }
-  const statsCard = insights(month.slice(0, 4), h, (date) => {
+  function selectDate(date: string) {
+    heatYear = undefined;
     month = date.slice(0, 7);
     picked = date;
     draw();
     root.querySelector(".day.picked")?.scrollIntoView({ block: "center" });
-  }, () => editCalendar(item));
-  content.append(...statsCard);
+  }
+  const notes = noteCard(log, month, selectDate, date => journal(item, date, draw));
+  if (notes) content.append(notes);
+  const year = heatYear ?? month.slice(0, 4);
+  content.append(...insights(year, h, selectDate, next => { heatYear = next; }, date => {
+    const viewed = heatYear ?? year;
+    const target = date?.slice(0, 7) ?? viewed + month.slice(4);
+    editCalendar(item, target, date ?? (picked?.startsWith(viewed) ? picked : ""));
+  }));
+  const badges = milestones(checks, h, selectDate);
+  if (badges) content.append(badges);
 }
 
 function draw() {

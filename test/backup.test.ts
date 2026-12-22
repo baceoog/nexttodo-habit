@@ -26,6 +26,7 @@ function setup() {
     color: "chart-2",
     name: "A",
     group: "sample",
+    homeStat: "days",
     createdAt: 1,
     order: 2,
     description: "记录",

@@ -8,6 +8,16 @@ const hits = (...days: number[]) => new Set(days.map(date));
 const gym: Plan = { type: "weekdays", days: [1, 3, 5, 7] };
 const weekly: Plan = { type: "weekly", target: 4 };
 const run = (plan: Plan, checks: Set<string>, n = 8) => evaluate([{ from: start, plan }], checks, date(n));
+test("streak milestones retain the first qualifying date and follow corrections", () => {
+  const checks = hits(1,2,3,4,5,6,7,9,10,11,12,13,14,15);
+  const daily: Plan = { type: "daily" };
+  assert.equal(run(daily, checks, 15).streakDates.get(7), date(7));
+  checks.delete(date(3));
+  assert.equal(run(daily, checks, 15).streakDates.get(7), date(15));
+  assert.equal(run({ type: "free" }, checks, 15).streakDates.size, 0);
+  const weeks = run({ type: "weekly", target: 1 }, hits(1,8,15,22,29,36,43), 43);
+  assert.equal(weeks.streakDates.get(7), date(43));
+});
 test("Mon Wed Fri Sun: three rest days preserve a perfect streak and score", () => {
   const checks = hits(1, 3, 5, 7);
   const h = run(gym, checks);

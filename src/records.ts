@@ -5,6 +5,8 @@ import { evaluate, rulesFor, shift, type Rule } from "./schedule.ts";
 export type Entry = { value?: number; flag?: "yes" | "no" | "auto" | "skip"; note?: string };
 export type Log = Record<string, Entry>;
 export type Goal = { unit: string; target: number; max: boolean };
+export const homeStats = ["monthly", "annual", "total", "days"] as const;
+export type HomeStat = typeof homeStats[number];
 export type Archive = { entries: Log; scores?: Record<string, number>; question?: string; description?: string };
 export type Item = {
   id: string;
@@ -17,6 +19,7 @@ export type Item = {
   createdAt: number;
   deletedAt?: number;
   group?: string;
+  homeStat?: HomeStat;
   archived?: boolean;
   goal?: Goal;
   pauses?: { from: string; to?: string }[];

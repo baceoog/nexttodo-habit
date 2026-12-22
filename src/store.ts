@@ -161,8 +161,11 @@ export function record(item: Item, d: string, entry: Entry, parents = observed(i
     }
   }
 }
+export const soundKey = "checkin-sound";
+
 async function playDone() {
   try {
+    if (nt.device?.storage && await nt.device.storage.get(soundKey) === false) return;
     await nt.ui?.sound?.("done");
   } catch {
     // Optional feedback must never turn a successful save into an error.

@@ -1,5 +1,5 @@
 import { backLayer, guardChanges } from "./back";
-import { descriptionChanges, effective, habitDescription } from "./records";
+import { descriptionChanges, effective, habitDescription, homeStats, type HomeStat } from "./records";
 import { today } from "./date";
 import { revise, type Plan } from "./schedule";
 import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
@@ -168,6 +168,11 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const { control: rolling, row: rollingRow } = switchControl(
     tr("从上次完成日重新计时", "Restart after each check-in"), previous?.type !== "interval" || previous.rolling,
   );
+  let homeStat: HomeStat = item?.homeStat ?? "monthly";
+  const statLabels = {
+    monthly: tr("本月", "This month"), annual: tr("本年", "This year"),
+    total: tr("累计", "All time"), days: tr("距上次打卡", "Days since last check-in"),
+  };
   function renderOptions() {
     segmented.setAttribute("value", type);
     segmented.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(type === keys[i])));
@@ -176,6 +181,18 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     starts.previousElementSibling!.toggleAttribute("hidden", starts.hidden);
     target.hidden = condition.hidden = type === "free";
     if (type === "free") {
+      const row = el("div", "home-stat", tr("首页显示", "Show on home"));
+      const picker = button(statLabels[homeStat], async () => {
+        const choice = await nt.ui.choose(homeStats.map(value => ({ value, label: statLabels[value] })),
+          { at: picker, value: homeStat });
+        const selected = homeStats.find(key => key === choice);
+        if (!selected) return;
+        homeStat = selected;
+        picker.textContent = statLabels[selected];
+      });
+      picker.setAttribute("aria-haspopup", "menu");
+      row.append(picker);
+      details.append(row);
       details.append(el("div", "note", tr("不设打卡频率，不计漏打。普通打卡按天计次，数值型按每日填写的数值累加。", "No schedule or missed days. Count recorded days or sum daily values.")));
     } else if (type === "weekdays") {
       week().forEach((label, i) => {
@@ -272,6 +289,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       const opts = {
         ...descriptionChanges(item, description.value),
         group: group.value.trim(),
+        ...(type === "free" ? { homeStat } : {}),
         automatic,
         goal: numeric.checked ? { max: max.checked, unit: unit.value.trim(), target: type === "free" ? (item?.goal?.target ?? 1) : target.valueAsNumber } : undefined,
       };
@@ -330,6 +348,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       ),
     );
   const values = () => JSON.stringify([
+    homeStat,
     name.value, description.value, group.value, numeric.checked, color, type,
     numeric.checked && [unit.value, target.value, max.checked],
     type === "weekdays" && [...days].sort(),
