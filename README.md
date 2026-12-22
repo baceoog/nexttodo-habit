@@ -4,6 +4,8 @@
 [English](README.en.md) · [安装包](https://github.com/baceoog/nexttodo-habit/releases/latest/download/plugin.zip) · [反馈问题](https://github.com/baceoog/nexttodo-habit/issues)
 <!-- endgithub -->
 
+作者在群里@baceoog
+
 **潮水退去，痕迹依旧。**
 
 有些改变，发生在每一个看似平常的日子里。
@@ -112,10 +114,6 @@
 - **存储管理** · 查看已用空间，开启季度自动压缩，或手动整理较早的记录。
 
 完整备份包含私人记录，请妥善保管未加密的 ZIP 文件。恢复前请先同步各设备并另存备份，恢复期间保持页面打开。
-
----
-
-遇到问题或有新的想法，欢迎在交流群中联系作者 **@baceoog**。
 
 <!-- github -->
 ![桌面打卡表，左侧为习惯，右侧为每天的完成状态](docs/overview.webp)
