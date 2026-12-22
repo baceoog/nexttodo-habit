@@ -166,7 +166,9 @@
   font-size: 22px;
   color: var(--nt-text-variant);
 }
-.transfer .transfer-format:enabled:hover,
-.transfer .transfer-mode:hover {
-  background-color: var(--tint);
+@media (hover: hover) {
+  .transfer .transfer-format:enabled:hover,
+  .transfer .transfer-mode:hover {
+    background-color: var(--tint);
+  }
 }

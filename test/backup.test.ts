@@ -27,6 +27,7 @@ function setup() {
     name: "A",
     group: "sample",
     homeStat: "days",
+    freeIcon: "moon",
     createdAt: 1,
     order: 2,
     description: "记录",

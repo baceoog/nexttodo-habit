@@ -7,6 +7,8 @@ export type Log = Record<string, Entry>;
 export type Goal = { unit: string; target: number; max: boolean };
 export const homeStats = ["monthly", "annual", "total", "days"] as const;
 export type HomeStat = typeof homeStats[number];
+export const freeIcons = ["ripple", "star", "rings", "moon", "heart", "flower"] as const;
+export type FreeIcon = typeof freeIcons[number];
 export type Archive = { entries: Log; scores?: Record<string, number>; question?: string; description?: string };
 export type Item = {
   id: string;
@@ -20,6 +22,7 @@ export type Item = {
   deletedAt?: number;
   group?: string;
   homeStat?: HomeStat;
+  freeIcon?: FreeIcon;
   archived?: boolean;
   goal?: Goal;
   pauses?: { from: string; to?: string }[];

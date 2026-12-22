@@ -1,5 +1,6 @@
 import { backLayer, guardChanges } from "./back";
-import { descriptionChanges, effective, habitDescription, homeStats, type HomeStat } from "./records";
+import { descriptionChanges, effective, freeIcons, habitDescription, homeStats, type HomeStat } from "./records";
+import { eventIcon, eventFeedback, iconLabel } from "./event-icon";
 import { today } from "./date";
 import { revise, type Plan } from "./schedule";
 import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
@@ -97,8 +98,27 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   else desc.append(description);
   const schedule = section(tr("重复计划", "Schedule"));
   const palette = el("div");
+  const icons = el("div", "free-icons");
+  icons.lang = zh() ? "zh" : "en";
+  icons.setAttribute("role", "group");
+  icons.setAttribute("aria-label", tr("图标", "Icon"));
+  let freeIcon = freeIcons.find(key => key === item?.freeIcon) ?? "ripple";
+  for (const key of freeIcons) {
+    const icon = eventIcon(key);
+    const option = button("", () => {
+      freeIcon = key;
+      for (const child of icons.children) child.setAttribute("aria-pressed", String(child === option));
+      eventFeedback(icon, true);
+    });
+    option.title = iconLabel(key);
+    option.setAttribute("aria-label", option.title);
+    option.setAttribute("aria-pressed", String(key === freeIcon));
+    option.append(icon, el("span", "icon-caption", option.title));
+    icons.append(option);
+  }
   function colors(c: string) {
     color = c;
+    icons.style.setProperty("--c", colorVar(c));
     palette.style.setProperty("--c", c);
     palette.replaceChildren(swatches(c, colors));
   }
@@ -192,7 +212,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       });
       picker.setAttribute("aria-haspopup", "menu");
       row.append(picker);
-      details.append(row);
+      details.append(row, el("h2", "", tr("图标", "Icon")), icons);
       details.append(el("div", "note", tr("不设打卡频率，不计漏打。普通打卡按天计次，数值型按每日填写的数值累加。", "No schedule or missed days. Count recorded days or sum daily values.")));
     } else if (type === "weekdays") {
       week().forEach((label, i) => {
@@ -289,7 +309,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       const opts = {
         ...descriptionChanges(item, description.value),
         group: group.value.trim(),
-        ...(type === "free" ? { homeStat } : {}),
+        ...(type === "free" ? { homeStat, freeIcon } : {}),
         automatic,
         goal: numeric.checked ? { max: max.checked, unit: unit.value.trim(), target: type === "free" ? (item?.goal?.target ?? 1) : target.valueAsNumber } : undefined,
       };
@@ -348,7 +368,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       ),
     );
   const values = () => JSON.stringify([
-    homeStat,
+    homeStat, freeIcon,
     name.value, description.value, group.value, numeric.checked, color, type,
     numeric.checked && [unit.value, target.value, max.checked],
     type === "weekdays" && [...days].sort(),

@@ -1,3 +1,4 @@
+import { eventIcon, eventFeedback } from "./event-icon";
 import tideSvg from "../icon.svg?raw";
 import { backLayer } from "./back";
 import { sortable } from "./sort";
@@ -17,6 +18,20 @@ import { checkinGoals, insights, milestones, noteCard } from "./insights";
 import { backButton, button, groupCard, describe, el, formattedText, mark, mousePan, statusName, tr, week } from "./ui";
 
 const root = document.querySelector("main")!;
+// Some mobile WebViews defer :active until the tap has already ended.
+let pressedCell: HTMLButtonElement | undefined;
+function clearPress() {
+  pressedCell?.classList.remove("touch-pressed");
+  pressedCell = undefined;
+}
+root.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.pointerType !== "touch") return;
+  clearPress();
+  pressedCell = (event.target as Element).closest<HTMLButtonElement>("button[data-date]:enabled, .annual .sq:enabled") ?? undefined;
+  pressedCell?.classList.add("touch-pressed");
+}, true);
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) root.addEventListener(type, clearPress, true);
+window.addEventListener("blur", clearPress);
 let active = "",
   editing = false,
   offset = 0;
@@ -87,14 +102,7 @@ function redrawCheck(item: Item, date?: string) {
   else draw();
 }
 
-function sparkleIcon() {
-  const icon = el("i", "event-icon");
-  icon.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">' +
-    '<path d="M11.35 1Q12 -1 12.65 1C14 8.8 15.2 10 23 11.35Q25 12 23 12.65C15.2 14 14 15.2 12.65 23Q12 25 11.35 23C10 15.2 8.8 14 1 12.65Q-1 12 1 11.35C8.8 10 10 8.8 11.35 1Z"/></svg>';
-  return icon;
-}
-
-function animateCheck(b: HTMLButtonElement, before: HTMLButtonElement, date: string) {
+function animateCheck(b: HTMLButtonElement, before: HTMLButtonElement, date: string, free: boolean) {
   const icon = b.firstElementChild;
   if (b.dataset.date === date && b.ariaPressed === "true") {
     icon?.animate([{ transform: "scale(.55)", opacity: 0 }, { transform: "scale(1.12)" }, { transform: "scale(1)", opacity: 1 }], { duration: 220, easing: "ease-out" });
@@ -103,7 +111,8 @@ function animateCheck(b: HTMLButtonElement, before: HTMLButtonElement, date: str
     ghost.classList.add("undo-mark");
     ghost.setAttribute("aria-hidden", "true");
     b.append(ghost);
-    const fade = ghost.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(.5)" }], 150);
+    ghost.getAnimations().forEach(a => a.cancel());
+    const fade = ghost.animate([{ opacity: 1 }, free ? { opacity: 0 } : { opacity: 0, transform: "scale(.5)" }], 150);
     fade.onfinish = () => ghost.remove();
     icon?.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 100, duration: 100, fill: "backwards" });
   } else if (b.classList.contains("rest")) {
@@ -367,7 +376,7 @@ function overview() {
     updateSubtitle(h);
     label.append(el("b", "", item.name), subtitle);
     const grip = el("span","grip");
-    const circle = h.free ? sparkleIcon() : tideIcon(h);
+    const circle = h.free ? eventIcon(item.freeIcon) : tideIcon(h);
     grip.append(circle);
     grip.title = tr("点击查看详情 · 长按拖动排序 · Alt + ↑/↓", "Tap for details · Hold to reorder · Alt + ↑/↓");
     name.append(grip, label);
@@ -408,18 +417,9 @@ function overview() {
             );
           }
           if (row.h.free && animateDate === d) {
-            const star = circle.querySelector("svg");
-            star?.getAnimations().forEach(a => a.cancel());
-            if (s === "done" && old.button.ariaPressed !== "true") {
-              star?.animate([
-                { transform: "rotate(0deg) scale(1)" },
-                { transform: "rotate(14deg) scale(1.2)", offset: 0.35 },
-                { transform: "rotate(-3deg) scale(.96)", offset: 0.72 },
-                { transform: "rotate(0deg) scale(1)" },
-              ], { duration: 380, easing: "ease-out" });
-            }
+            eventFeedback(circle, s === "done" && old.button.ariaPressed !== "true");
           }
-          if (animateDate) animateCheck(b, old.button, animateDate);
+          if (animateDate) animateCheck(b, old.button, animateDate, row.h.free);
         }
       }
     }
@@ -749,7 +749,7 @@ function detail(item: Item) {
     [tr("距上次", "Last"), events.days === null ? "—" : events.days === 0 ? tr("今天", "Today") : events.days + tr(" 天", "d")],
   ] as const : [
     [tr("实际打卡", "Check-ins"), stats.actual],
-    [tr("计划达标率", "Success"), stats.rate],
+    [tr("本月达标率", "Month rate"), stats.rate],
     [weeks ? tr("连续周数", "Weeks") : tr("连续次数", "Streak"), h.streak],
     [weeks ? tr("最长周数", "Best weeks") : tr("最长次数", "Best"), h.best],
   ] as const) {

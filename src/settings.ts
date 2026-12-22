@@ -160,6 +160,35 @@ function markGuide() {
   return guide;
 }
 
+function statsGuide() {
+  const guide = card(tr("统计说明", "How stats work"));
+  const entries = [
+    [tr("习惯强度", "Habit strength"), tr(
+      "首页的百分比反映近期坚持程度，跨月保留。从 0% 开始，每次结算保留原强度的 95%，达标再加 5 个百分点。休息、请假和待打卡不影响强度。",
+      "The home percentage carries across months. Starting at 0%, each settled result keeps 95% of the previous score and adds 5 percentage points for a success. Rest, skipped and pending days have no effect.")],
+    [tr("本月达标率", "Month rate"), tr(
+      "所选月份的达标次数 ÷ 已结算次数。比如达标 9 次、漏打 1 次，达标率为 90%。每周目标按周结算，尚无结果时显示 —。",
+      "Successes divided by settled results in the selected month. Nine successes and one miss give 90%. Weekly goals count once per week. A dash means no results yet.")],
+    [tr("实际打卡", "Check-ins"), tr(
+      "所选月份实际完成打卡的天数，包含额外打卡。自动覆盖的休息日不计入。",
+      "Days checked in during the selected month, including extra check-ins. Covered rest days do not count.")],
+    [tr("连续次数与最长次数", "Current and best streaks"), tr(
+      "连续次数是当前连续达标的次数，最长次数是曾达到的最高值。漏打会中断连续记录，休息和请假不会。每周目标按连续达标的周数计算。",
+      "The current streak counts consecutive successes. The best is the longest run. Misses break a streak, rest and skipped days do not. Weekly goals count consecutive successful weeks.")],
+    [tr("自由打卡", "Flexible check-ins"), tr(
+      "普通打卡按天计次，数值型累加每天填写的数值。距上次打卡从最近一次有效记录算到今天。自由打卡不计算强度和达标率。",
+      "Count recorded days or sum daily values. Days since last check-in runs from the latest recorded event to today. Flexible habits have no strength or success rate.")],
+  ];
+  for (const [title, text] of entries) {
+    const line = el("nt-row", "", title);
+    const explanation = el("div", "stat-explanation", text);
+    explanation.slot = "sub";
+    line.append(explanation);
+    guide.append(line);
+  }
+  return guide;
+}
+
 function draw() {
   const t = say();
   const trash = card(t.trash);
@@ -203,7 +232,7 @@ function draw() {
   const storage = card(tr("存储管理", "Storage"));
   const help = card(tr("标记说明", "Check-in symbols"));
   help.append(markGuide());
-  box.replaceChildren(stats, transfers, storage, trash, help);
+  box.replaceChildren(stats, transfers, storage, trash, help, statsGuide());
   if (nt.device?.storage && typeof nt.ui.sound === "function") storage.before(feedbackCard());
   void storageInfo(storage).catch(() => (storage.textContent = say().failed));
 }
