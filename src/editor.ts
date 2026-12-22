@@ -86,7 +86,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   name.oninput = checkName;
   checkName();
   const description = textEditor(
-    item ? habitDescription(item) : "",
+    "",
     tr("可选，写下目标、步骤或打卡标准", "Optional goals, steps or criteria"),
     3,
   );
@@ -310,6 +310,9 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     (type === "weekly" || type === "interval") && number.value,
     type === "interval" && rolling.checked, automatic, !automatic && from,
   ]);
+  // nt-editor measures on assignment only while connected. Fit before the
+  // host observes page height to avoid a second resize during notification.
+  description.value = item ? habitDescription(item) : "";
   const initial = values();
   const cancel = guardChanges(finish, () => values() !== initial, () => save.disabled);
   const release = backLayer(item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit"), cancel);

@@ -330,9 +330,40 @@ strong {
   inherits: false;
   initial-value: 0%;
 }
+.daily-status {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.daily-status strong {
+  color: var(--nt-primary);
+  font-size: 1.1em;
+  font-variant-numeric: tabular-nums;
+}
 .matrix .corner.jump {
   color: var(--nt-primary);
   border-radius: 0;
+}
+.today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 14px 0 10px;
+  min-height: 34px;
+  border-radius: 999px;
+  background: var(--nt-primary-container);
+  font-size: 14px;
+  font-weight: 600;
+}
+.today-pill svg {
+  flex: none;
+}
+.matrix .today-pill svg {
+  width: 16px;
+  height: 16px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .today-pill { transition: transform 120ms ease-out; }
+  .jump:active .today-pill { transform: scale(.95); }
 }
 .matrix button:has(.undo-mark) {
   position: relative;
@@ -347,6 +378,18 @@ strong {
   .matrix .corner.reveal { animation: corner-in 150ms ease-out; }
 }
 @keyframes corner-in { from { opacity: 0; } }
+.wide > .overview-card {
+  display: block;
+  margin: 0;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  container-type: size;
+}
+.overview-card:not(:defined) > .matrix {
+  background: var(--nt-group);
+  border-radius: var(--nt-radius);
+}
 .matrix {
   container-type: inline-size;
   display: flex;
@@ -354,13 +397,12 @@ strong {
   align-items: flex-start;
   overflow-x: hidden;
   overflow-y: auto;
-  min-height: calc(var(--header-height) + var(--row-height));
-  border-radius: var(--nt-radius);
+  /* Cap long lists at the available height without stretching short cards. */
+  max-height: 100cqh;
   --left: clamp(116px, 36cqw, 230px);
   --column: clamp(44px, calc((100cqw - var(--left)) / 5), 60px);
   --header-height: max(54px, 3.2em);
   --row-height: max(64px, 4em);
-  background: var(--nt-group);
 }
 /* Keep scrolling content outside translucent labels, even on wallpaper themes. */
 .matrix > .labels,
@@ -379,7 +421,23 @@ strong {
   flex: 1;
   overflow-x: auto;
   overflow-y: hidden;
-  grid-template-columns: repeat(56, var(--column));
+  grid-template-columns: repeat(var(--days), var(--column));
+  overflow-anchor: none;
+}
+@media (pointer: fine) {
+  .matrix > .scroll {
+    cursor: grab;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color .2s;
+  }
+  .matrix > .scroll:is(:hover, .scrolling, :focus-visible) {
+    scrollbar-color: var(--nt-outline) transparent;
+  }
+  .matrix > .scroll.panning,
+  .matrix > .scroll.panning * {
+    cursor: grabbing;
+  }
 }
 .matrix > * > * {
   display: flex;
@@ -435,7 +493,7 @@ strong {
 .matrix .corner {
   font-size: 0.8em;
   color: var(--nt-text-variant);
-  background: var(--nt-surface-container);
+  background: color-mix(in srgb, var(--nt-surface-container) 65%, transparent);
   flex-direction: column;
   gap: 3px;
 }
@@ -542,6 +600,7 @@ strong {
   padding: 0;
   border-radius: 50%;
 }
+.today-pill[data-look="glass"],
 .options button.add-habit[data-look="glass"],
 .profile button.edit-habit[data-look="glass"] {
   background: linear-gradient(150deg, color-mix(in srgb, var(--nt-text) 14%, transparent), transparent 65%),
@@ -552,6 +611,7 @@ strong {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nt-text) 20%, transparent),
     inset 0 1px 1px color-mix(in srgb, var(--nt-text) 28%, transparent);
 }
+.today-pill[data-look="paper"],
 .options button.add-habit[data-look="paper"],
 .profile button.edit-habit[data-look="paper"] {
   background: var(--nt-group);
@@ -714,8 +774,7 @@ button.detail-back:active {
     padding-bottom: 28px;
     gap: 18px;
   }
-  .wide .matrix,
-  .wide .scroll {
+  .wide .matrix {
     scrollbar-width: thin;
     scrollbar-color: var(--nt-outline) var(--nt-surface-container);
   }
@@ -824,8 +883,15 @@ button.detail-back:active {
   color: var(--nt-text-variant);
   background: none;
 }
+.management button:first-child { justify-self: start; }
+.management button:last-child { justify-self: end; }
+.management button.jump-today { color: var(--nt-primary); }
+.management button.jump-today:disabled { opacity: 0; pointer-events: none; }
 .management {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  gap: 0;
   border-top: 1px solid var(--nt-outline-variant);
   margin-top: 14px;
   padding-top: var(--month-inset);

@@ -159,6 +159,39 @@ function progress(h: History) {
   return h.nextDue ? tr("下次 ", "Next ") + h.nextDue.slice(5).replace("-", "/") : h.progress;
 }
 
+function mousePan(scroll: HTMLElement) {
+  let drag: { id: number; x: number; left: number } | undefined;
+  let moved = false;
+  scroll.onpointerdown = e => {
+    moved = false;
+    if (e.pointerType !== "mouse" || e.button !== 0 || e.target === scroll) return;
+    drag = { id: e.pointerId, x: e.clientX, left: scroll.scrollLeft };
+  };
+  scroll.onpointermove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!(e.buttons & 1)) return end();
+    const delta = drag.x - e.clientX;
+    if (!moved) {
+      if (Math.abs(delta) < 6) return;
+      moved = true;
+      scroll.setPointerCapture(e.pointerId);
+      scroll.classList.add("panning");
+    }
+    scroll.scrollLeft = drag.left + delta;
+  };
+  function end() {
+    drag = undefined;
+    scroll.classList.remove("panning");
+  }
+  scroll.onpointerup = scroll.onpointercancel = scroll.onlostpointercapture = end;
+  scroll.addEventListener("click", e => {
+    if (moved && e.detail) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+}
+
 function overview() {
   root.className = "wide";
   const all = live();
@@ -169,17 +202,23 @@ function overview() {
   const rows = items.filter((item) => !group || item.group === group).map((item) => ({ item, h: historyFor(item) }));
   const now = today();
   const status = el("div", "note daily-status");
+  status.setAttribute("role", "status");
   function updateHeadline(animate = false) {
     const pending = rows.filter((r) => r.h.status(now) === "pending");
     const completed = rows.some(({ h }) => !h.free && (h.status(now) === "done" || h.status(now) === "extra"));
     const headline = archived ? tr("已归档 ", "Archived ") + rows.length
       : !rows.length ? tr("开始你的第一个习惯", "Start your first habit")
-      : pending.length ? tr("今日待打卡 ", "Pending today · ") + pending.length
+      : pending.length ? [tr("今日还有 ", ""), String(pending.length), tr(" 项待打卡", " left today")]
       : !archived && rows.every(r => r.h.free) ? tr("自由打卡", "Flexible")
-    : completed ? tr("✓ 今日已完成", "✓ All done today")
+      : completed ? tr("✓ 今日全部完成", "✓ All done today")
       : tr("今日休息", "Rest day");
-    if (status.textContent === headline) return;
-    status.textContent = headline;
+    if (typeof headline === "string") {
+      if (status.textContent === headline) return;
+      status.textContent = headline;
+    } else {
+      if (status.textContent === headline.join("")) return;
+      status.replaceChildren(headline[0], el("strong", "", headline[1]), headline[2]);
+    }
     const done = !archived && !pending.length && completed;
     status.classList.toggle("all-done", done);
     if (animate && done) status.animate([{ opacity: 0 }, { opacity: 1 }], 200);
@@ -233,20 +272,57 @@ function overview() {
   const scroll = el("div", "scroll");
   const table = el("div", "matrix");
   const labels = el("div", "labels");
-  const dates = Array.from({ length: 56 }, (_, i) => shift(now, -i));
-  const corner = el("div", "corner", rows.some(r => r.h.free) ? tr("习惯", "Habit") : tr("习惯 / 强度", "Habit / score"));
-  const jump = button(tr("← 回到今天", "← Today"), () => {
-    scroll.scrollTo({ left: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  const batch = 30;
+  let earliest = shift(now, 1 - batch);
+  for (const { item } of rows) {
+    const log = logOf(item.id);
+    const start = effective(item, log, now)[0].from;
+    if (start < earliest) earliest = start;
+    for (const d of Object.keys(log)) if (d < earliest) earliest = d;
+  }
+  const limit = 1 + (Date.parse(now) - Date.parse(earliest)) / 86400000;
+  let loaded = batch;
+  let first = 0;
+  let dates = Array.from({ length: batch }, (_, i) => shift(now, -i));
+  const headers = new Map<string, HTMLElement>();
+  const renderRows: (() => void)[] = [];
+  function position(node: HTMLElement, column: number, row: number) {
+    node.style.gridArea = `${row} / ${column + 1}`;
+    scroll.append(node);
+  }
+  const corner = el("div", "corner", tr("习惯", "Habit"));
+  const jump = button("", () => {
+    const instant = scroll.scrollLeft > scroll.clientWidth * 3 || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scroll.scrollTo({ left: 0, behavior: instant ? "instant" : "smooth" });
   }, "corner jump");
+  jump.setAttribute("aria-label", tr("回到今天", "Back to today"));
+  const pill = el("span", "today-pill");
+  pill.dataset.look = add.dataset.look;
+  pill.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  pill.append(tr("今天", "Today"));
+  jump.append(pill);
   labels.append(corner, jump);
   jump.hidden = true;
-  for (const d of dates) {
-    const label = el("div", "date" + (d === now ? " today" : ""));
-    label.append(week()[weekday(d) - 1], el("b", "", d.slice(5).replace("-", "/")));
-    scroll.append(label);
+  function renderDates() {
+    for (const [d, header] of headers) {
+      if (!dates.includes(d)) {
+        header.remove();
+        headers.delete(d);
+      }
+    }
+    dates.forEach((d, i) => {
+      if (headers.has(d)) return;
+      const label = el("div", "date" + (d === now ? " today" : ""));
+      label.append(week()[weekday(d) - 1], el("b", "", d.slice(5).replace("-", "/")));
+      headers.set(d, label);
+      position(label, first + i, 1);
+    });
+    for (const render of renderRows) render();
   }
+  scroll.style.setProperty("--days", String(loaded));
+  renderDates();
   const updates = new Map<string, (date?: string) => void>();
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const { item, h } = row;
     const name = button(
       "",
@@ -288,13 +364,20 @@ function overview() {
     name.style.setProperty("--c", color);
     labels.append(name);
     const cells = new Map<string, { button: HTMLButtonElement; key: string }>();
-    function updateCells(animateDate?: string) {
+    function updateCells(animateDate?: string, scrolling = false) {
       const log = logOf(item.id);
-      for (const d of dates) {
+      for (const [d, old] of cells) {
+        if (!headers.has(d)) {
+          old.button.remove();
+          cells.delete(d);
+        }
+      }
+      for (const [i, d] of dates.entries()) {
+        const old = cells.get(d);
+        if (scrolling && old) continue;
         const s = row.h.status(d);
         const entry = log[d];
         const key = JSON.stringify([s, entry?.value, entry?.note, conflicts.has("d:" + item.id + ":" + d)]);
-        const old = cells.get(d);
         if (old?.key === key) continue;
         const b = cell(item, d, s);
         b.dataset.habit = item.id;
@@ -302,8 +385,9 @@ function overview() {
         if (entry?.value !== undefined) b.append(el("small", "amount", String(entry.value)));
         else b.append(mark(s));
         cells.set(d, { button: b, key });
-        if (!old) scroll.append(b);
+        if (!old) position(b, first + i, index + 2);
         else {
+          b.style.gridArea = old.button.style.gridArea;
           const focused = document.activeElement === old.button;
           old.button.replaceWith(b);
           if (focused) b.focus({ preventScroll: true });
@@ -323,6 +407,7 @@ function overview() {
       }
     }
     updateCells();
+    renderRows.push(() => updateCells(undefined, true));
     updates.set(item.id, (date) => {
       row.h = historyFor(item);
       updateSubtitle(row.h);
@@ -347,20 +432,51 @@ function overview() {
   };
   table.append(labels, scroll);
   sortable(table, rows.map(row => row.item), load);
-  root.append(table);
+  const overview = groupCard("", table);
+  overview.className = "overview-card";
+  root.append(overview);
+  mousePan(scroll);
+  const width = () => headers.values().next().value!.getBoundingClientRect().width;
+  function extend(count: number) {
+    if (count <= loaded || loaded >= limit) return;
+    loaded = Math.min(limit, batch * Math.ceil(count / batch));
+    scroll.style.setProperty("--days", String(loaded));
+  }
+  if (offset && width()) extend(Math.ceil(offset / width()) + batch);
   scroll.scrollLeft = offset;
-  const todayColumn = scroll.firstElementChild!;
+  let idle: ReturnType<typeof setTimeout>;
   function syncCorner(event?: Event) {
+    const column = width();
+    if (!column) return;
     offset = scroll.scrollLeft;
+    const start = Math.floor(offset / column);
+    const end = Math.ceil((offset + scroll.clientWidth) / column);
+    extend(end + 5);
+    // Keep the full scroll range, but only mount a buffer around the viewport.
+    if (start < first + 4 || end > first + dates.length - 4) {
+      const size = Math.min(loaded, Math.max(batch, end - start + 16));
+      const next = Math.max(0, Math.min(start - 8, loaded - size));
+      if (first !== next || dates.length !== size) {
+        first = next;
+        dates = Array.from({ length: size }, (_, i) => shift(now, -(first + i)));
+        renderDates();
+      }
+    }
+    if (event) {
+      scroll.classList.add("scrolling");
+      clearTimeout(idle);
+      idle = setTimeout(() => scroll.classList.remove("scrolling"), 850);
+    }
     scroll.classList.toggle("fade-start", offset > 1);
     scroll.classList.toggle("fade-end", offset + scroll.clientWidth < scroll.scrollWidth - 1);
-    const away = offset >= todayColumn.getBoundingClientRect().width - 0.5;
+    const away = offset >= column - 0.5;
     if (corner.hidden === away) return;
     corner.hidden = away;
     jump.hidden = !away;
     if (event) (away ? jump : corner).classList.add("reveal");
   }
   scroll.onscroll = syncCorner;
+  new ResizeObserver(() => syncCorner()).observe(scroll);
   syncCorner();
 }
 
@@ -593,7 +709,7 @@ function detail(item: Item) {
     metrics.append(metric);
   }
   const viewport = el("div", "month-viewport");
-  const nav = monthNav(month, (target, date) => {
+  function showMonth(target: string, date?: string) {
     const height = viewport.getBoundingClientRect().height;
     const previous = month;
     month = target;
@@ -611,9 +727,24 @@ function detail(item: Item) {
       }
     }
     root.querySelector<HTMLElement>(".day.picked")?.scrollIntoView({ block: "nearest" });
-  }, h.nextDue);
+    const jump = root.querySelector<HTMLButtonElement>(".jump-today");
+    if (jump && previous !== target && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (jump.disabled) jump.animate([{ opacity: 1 }, { opacity: 0 }], 150);
+      else if (previous === today().slice(0, 7)) jump.animate([{ opacity: 0 }, { opacity: 1 }], 150);
+    }
+  }
+  const nav = monthNav(month, showMonth, h.nextDue);
   const [weekdays, grid] = calendar(item, h, month, picked);
   const actions = el("div", "options management");
+  const jumpToday = button(tr("回到今天", "Today"), () => {
+    showMonth(today().slice(0, 7));
+    const current = root.querySelector<HTMLElement>(".day.today");
+    current?.scrollIntoView({ block: "nearest" });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      current?.animate([{ outline: "2px solid var(--nt-primary)" }, { outline: "2px solid transparent" }], 750);
+  }, "jump-today");
+  jumpToday.disabled = month === today().slice(0, 7);
+  if (jumpToday.disabled) jumpToday.setAttribute("aria-hidden", "true");
   const paused = item.pauses?.at(-1) && !item.pauses.at(-1)?.to;
   async function change(patch: Partial<Item>) {
     try {
@@ -632,6 +763,7 @@ function detail(item: Item) {
       } else pauses.push({ from: today() });
       return change({ pauses });
     }),
+    jumpToday,
     button(item.archived ? tr("取消归档", "Unarchive") : tr("归档习惯", "Archive habit"), async () => {
       await change({ archived: !item.archived });
       navigate("pop", () => {
