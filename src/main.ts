@@ -29,11 +29,11 @@ let slide: Animation | undefined;
 // Commit the page and native back layer synchronously. An interrupted slide never owns navigation.
 function navigate(direction: "push" | "pop", render: () => void) {
   if (direction === "push" && !active) {
-    listTop = root.querySelector(".matrix")?.scrollTop ?? 0;
-    offset = root.querySelector(".scroll")?.scrollLeft ?? offset;
+    listTop = root.querySelector(".matrix-body")?.scrollTop ?? 0;
+    offset = root.querySelector(".matrix-body .scroll")?.scrollLeft ?? offset;
   }
   render();
-  const matrix = root.querySelector(".matrix");
+  const matrix = root.querySelector(".matrix-body");
   if (matrix) matrix.scrollTop = listTop;
   document.documentElement.scrollTop = 0;
 
@@ -270,7 +270,13 @@ function overview() {
     tools.prepend(picker);
   }
   const scroll = el("div", "scroll");
-  const table = el("div", "matrix");
+  const table = el("div", "matrix matrix-body");
+  const head = el("div", "matrix matrix-head");
+  const heading = el("div", "labels");
+  const timeline = el("div", "scroll");
+  head.append(heading, timeline);
+  const frame = el("div", "matrix-frame");
+  frame.append(head, table);
   const labels = el("div", "labels");
   const batch = 30;
   let earliest = shift(now, 1 - batch);
@@ -287,8 +293,8 @@ function overview() {
   const headers = new Map<string, HTMLElement>();
   const renderRows: (() => void)[] = [];
   function position(node: HTMLElement, column: number, row: number) {
-    node.style.gridArea = `${row} / ${column + 1}`;
-    scroll.append(node);
+    node.style.gridArea = `${row || 1} / ${column + 1}`;
+    (row ? scroll : timeline).append(node);
   }
   const corner = el("div", "corner", tr("习惯", "Habit"));
   const jump = button("", () => {
@@ -301,7 +307,7 @@ function overview() {
   pill.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   pill.append(tr("今天", "Today"));
   jump.append(pill);
-  labels.append(corner, jump);
+  heading.append(corner, jump);
   jump.hidden = true;
   function renderDates() {
     for (const [d, header] of headers) {
@@ -315,11 +321,11 @@ function overview() {
       const label = el("div", "date" + (d === now ? " today" : ""));
       label.append(week()[weekday(d) - 1], el("b", "", d.slice(5).replace("-", "/")));
       headers.set(d, label);
-      position(label, first + i, 1);
+      position(label, first + i, 0);
     });
     for (const render of renderRows) render();
   }
-  scroll.style.setProperty("--days", String(loaded));
+  frame.style.setProperty("--days", String(loaded));
   renderDates();
   const updates = new Map<string, (date?: string) => void>();
   for (const [index, row] of rows.entries()) {
@@ -385,7 +391,7 @@ function overview() {
         if (entry?.value !== undefined) b.append(el("small", "amount", String(entry.value)));
         else b.append(mark(s));
         cells.set(d, { button: b, key });
-        if (!old) position(b, first + i, index + 2);
+        if (!old) position(b, first + i, index + 1);
         else {
           b.style.gridArea = old.button.style.gridArea;
           const focused = document.activeElement === old.button;
@@ -431,16 +437,29 @@ function overview() {
     updateHeadline(animate);
   };
   table.append(labels, scroll);
-  sortable(table, rows.map(row => row.item), load);
-  const overview = groupCard("", table);
+  const overview = groupCard("", frame);
   overview.className = "overview-card";
-  root.append(overview);
+  const list = el("div", "overview-list");
+  const footer = el("footer", "tide-note", tr("潮水退去，痕迹依旧", "The tide recedes, the traces remain."));
+  list.append(overview, footer);
+  root.append(list);
+  sortable(table, rows.map(row => row.item), load);
+  function syncFooter() {
+    footer.style.visibility = table.scrollHeight - table.clientHeight - table.scrollTop <= 1 ? "visible" : "hidden";
+  }
+  table.onscroll = syncFooter;
+  function syncLayout() {
+    head.style.paddingRight = (table.offsetWidth - table.clientWidth) + "px";
+    syncFooter();
+  }
+  syncLayout();
   mousePan(scroll);
+  mousePan(timeline);
   const width = () => headers.values().next().value!.getBoundingClientRect().width;
   function extend(count: number) {
     if (count <= loaded || loaded >= limit) return;
     loaded = Math.min(limit, batch * Math.ceil(count / batch));
-    scroll.style.setProperty("--days", String(loaded));
+    frame.style.setProperty("--days", String(loaded));
   }
   if (offset && width()) extend(Math.ceil(offset / width()) + batch);
   scroll.scrollLeft = offset;
@@ -449,6 +468,7 @@ function overview() {
     const column = width();
     if (!column) return;
     offset = scroll.scrollLeft;
+    if (timeline.scrollLeft !== offset) timeline.scrollLeft = offset;
     const start = Math.floor(offset / column);
     const end = Math.ceil((offset + scroll.clientWidth) / column);
     extend(end + 5);
@@ -467,8 +487,8 @@ function overview() {
       clearTimeout(idle);
       idle = setTimeout(() => scroll.classList.remove("scrolling"), 850);
     }
-    scroll.classList.toggle("fade-start", offset > 1);
-    scroll.classList.toggle("fade-end", offset + scroll.clientWidth < scroll.scrollWidth - 1);
+    frame.classList.toggle("fade-start", offset > 1);
+    frame.classList.toggle("fade-end", offset + scroll.clientWidth < scroll.scrollWidth - 1);
     const away = offset >= column - 0.5;
     if (corner.hidden === away) return;
     corner.hidden = away;
@@ -476,7 +496,15 @@ function overview() {
     if (event) (away ? jump : corner).classList.add("reveal");
   }
   scroll.onscroll = syncCorner;
-  new ResizeObserver(() => syncCorner()).observe(scroll);
+  timeline.onscroll = () => {
+    if (timeline.scrollLeft !== offset) scroll.scrollLeft = timeline.scrollLeft;
+  };
+  const resize = new ResizeObserver(() => {
+    syncLayout();
+    syncCorner();
+  });
+  resize.observe(scroll);
+  resize.observe(table);
   syncCorner();
 }
 
@@ -819,7 +847,7 @@ function draw() {
   drawAtMidnight(draw);
   if (editing) return;
   const top = document.documentElement.scrollTop;
-  const y = root.querySelector(".matrix")?.scrollTop ?? 0;
+  const y = root.querySelector(".matrix-body")?.scrollTop ?? 0;
   refreshOverview = undefined;
   root.replaceChildren();
   const item = live().find((i) => i.id === active);
@@ -830,7 +858,7 @@ function draw() {
     active = "";
     overview();
   }
-  const matrix = root.querySelector(".matrix");
+  const matrix = root.querySelector(".matrix-body");
   if (matrix) matrix.scrollTop = y;
   document.documentElement.scrollTop = top;
 }

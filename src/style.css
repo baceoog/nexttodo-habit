@@ -378,27 +378,59 @@ strong {
   .matrix .corner.reveal { animation: corner-in 150ms ease-out; }
 }
 @keyframes corner-in { from { opacity: 0; } }
-.wide > .overview-card {
-  display: block;
-  margin: 0;
+.overview-list {
   flex: 1;
   min-height: 0;
   min-width: 0;
   container-type: size;
+  --footer-height: 50px;
 }
-.overview-card:not(:defined) > .matrix {
+.overview-list > .overview-card {
+  display: block;
+  margin: 0;
+}
+.tide-note {
+  height: var(--footer-height);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: .1em;
+  color: var(--nt-text-variant);
+  opacity: .78;
+  pointer-events: none;
+}
+.overview-card:not(:defined) > .matrix-frame {
   background: var(--nt-group);
   border-radius: var(--nt-radius);
+  overflow: clip;
+}
+.matrix-frame {
+  /* Both grids must resolve cqw against the same width despite the body scrollbar. */
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100cqh - var(--footer-height));
+}
+.matrix-head {
+  flex: none;
+}
+.matrix-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.matrix-head > .labels,
+.matrix-head > .scroll {
+  grid-template-rows: var(--header-height);
+}
+.matrix.matrix-head > .scroll {
+  scrollbar-width: none;
 }
 .matrix {
-  container-type: inline-size;
   display: flex;
   /* Both grids must keep their full height so only their parent scrolls vertically. */
   align-items: flex-start;
-  overflow-x: hidden;
-  overflow-y: auto;
-  /* Cap long lists at the available height without stretching short cards. */
-  max-height: 100cqh;
   --left: clamp(116px, 36cqw, 230px);
   --column: clamp(44px, calc((100cqw - var(--left)) / 5), 60px);
   --header-height: max(54px, 3.2em);
@@ -408,7 +440,6 @@ strong {
 .matrix > .labels,
 .matrix > .scroll {
   display: grid;
-  grid-template-rows: var(--header-height);
   grid-auto-rows: var(--row-height);
   align-content: start;
   min-width: 0;
@@ -499,7 +530,8 @@ strong {
 }
 .matrix .date.today {
   color: var(--nt-primary);
-  background: var(--nt-primary-container);
+  /* Leave the host card's inset highlight visible above today's fill. */
+  background: linear-gradient(transparent 1px, var(--nt-primary-container) 1px);
 }
 .matrix button.today {
   background: color-mix(in srgb, var(--nt-primary) 7%, transparent);
@@ -620,8 +652,8 @@ strong {
 }
 .options button.add-habit:active,
 .profile button.edit-habit:active { transform: scale(.95); }
-.scroll.fade-start { --fade-left: 14px; }
-.scroll.fade-end { --fade-right: 14px; }
+.matrix-frame.fade-start { --fade-left: 14px; }
+.matrix-frame.fade-end { --fade-right: 14px; }
 .matrix > .scroll {
   mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px), black calc(100% - var(--fade-right, 0px)), transparent);
 }
@@ -729,10 +761,47 @@ button.detail-back:active {
   border-radius: var(--nt-radius);
 }
 .grouped-fields { padding: 14px; }
+.plan-picker {
+  margin-inline: -6px;
+  container-type: inline-size;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.plan-picker nt-segmented, .plan-fallback {
+  width: 100%;
+  min-width: 290px;
+}
+.plan-picker:lang(en) > * { min-width: 420px; }
+@container (max-width: 299px) {
+  .plan-picker nt-segmented { zoom: .86; }
+}
+.plan-fallback {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--nt-surface-container);
+}
+.plan-fallback button { padding: 0; font-size: 14px; }
+.plan-fallback button[aria-pressed="true"] {
+  background: var(--nt-group);
+  box-shadow: var(--nt-card-edge);
+}
 .grouped-fields > h2 { margin: 0; }
 .grouped-fields input { min-width: 0; }
 .switch-row { justify-content: space-between; }
 .switch-row nt-switch { flex: none; }
+.frequency-row, .frequency-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.frequency-row {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+}
 .form textarea {
   font: inherit;
   color: var(--nt-text);
@@ -774,7 +843,7 @@ button.detail-back:active {
     padding-bottom: 28px;
     gap: 18px;
   }
-  .wide .matrix {
+  .wide .matrix-body {
     scrollbar-width: thin;
     scrollbar-color: var(--nt-outline) var(--nt-surface-container);
   }

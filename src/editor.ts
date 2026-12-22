@@ -128,7 +128,38 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   goalBox.hidden = !numeric.checked;
   numeric.onchange = () => (goalBox.hidden = !numeric.checked);
   section(tr("记录方式", "Tracking")).append(mode, goalBox);
-  const types = el("div", "options");
+  const types = el("div", "plan-picker");
+  types.lang = zh() ? "zh" : "en";
+  const segmented = customElements.get("nt-segmented")
+    ? document.createElement("nt-segmented") : el("div", "plan-fallback");
+  segmented.setAttribute("aria-label", tr("重复计划", "Schedule"));
+  const labels = {
+    daily: tr("每天", "Daily"),
+    weekdays: tr("星期", "Days"),
+    interval: tr("间隔", "Every N"),
+    weekly: tr("每周", "Weekly"),
+    free: tr("自由", "Free"),
+  };
+  const keys = Object.keys(labels) as Plan["type"][];
+  function selectPlan(key: Plan["type"]) {
+    if (type === key) return;
+    type = key;
+    renderOptions();
+  }
+  for (const key of keys) {
+    if (segmented.tagName === "NT-SEGMENTED") {
+      const option = el("option", "", labels[key]);
+      option.value = key;
+      segmented.append(option);
+    } else {
+      segmented.append(button(labels[key], () => selectPlan(key)));
+    }
+  }
+  segmented.onchange = () => {
+    const key = keys.find(k => k === segmented.getAttribute("value"));
+    if (key) selectPlan(key);
+  };
+  types.append(segmented);
   const details = el("div", "options");
   const number = el("input");
   number.type = "number";
@@ -138,25 +169,9 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     tr("从上次完成日重新计时", "Restart after each check-in"), previous?.type !== "interval" || previous.rolling,
   );
   function renderOptions() {
-    types.replaceChildren();
+    segmented.setAttribute("value", type);
+    segmented.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(type === keys[i])));
     details.replaceChildren();
-    const labels = {
-      daily: tr("每天", "Daily"),
-      weekdays: tr("指定星期", "Weekdays"),
-      interval: tr("每 N 天", "Interval"),
-      weekly: tr("每周 N 次", "Weekly goal"),
-      free: tr("自由打卡", "Flexible"),
-    };
-    for (const key of Object.keys(labels) as Plan["type"][]) {
-      const b = button(labels[key], () => {
-        if (type !== key) {
-          type = key;
-          renderOptions();
-        }
-      });
-      b.setAttribute("aria-pressed", String(type === key));
-      types.append(b);
-    }
     starts.hidden = type === "free";
     starts.previousElementSibling!.toggleAttribute("hidden", starts.hidden);
     target.hidden = condition.hidden = type === "free";
@@ -185,11 +200,22 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
             ? previous.every
             : 2,
       );
-      details.append(
-        weekly ? tr("每周", "Weekly") : tr("每", "Every"),
-        number,
-        weekly ? tr("次", "times") : tr("天", "days"),
-      );
+      const line = el("div", "frequency-row");
+      const control = el("div", "frequency-value");
+      if (customElements.get("nt-stepper")) {
+        const stepper = document.createElement("nt-stepper");
+        stepper.setAttribute("min", number.min);
+        stepper.setAttribute("max", number.max);
+        stepper.setAttribute("value", number.value);
+        stepper.setAttribute("aria-label", weekly ? tr("每周次数", "Times per week") : tr("间隔天数", "Interval in days"));
+        stepper.onchange = () => {
+          number.value = stepper.getAttribute("value") ?? "";
+        };
+        control.append(stepper);
+      } else control.append(number);
+      control.append(weekly ? tr("次", "times") : tr("天", "days"));
+      line.append(weekly ? tr("每周", "Weekly") : tr("间隔", "Every"), control);
+      details.append(line);
       if (!weekly) {
         details.append(rollingRow);
       }
