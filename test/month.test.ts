@@ -1,8 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMonths, daysIn, monthDays, monthOf, monthStats, monthWeeks } from "../src/month.ts";
+import { addMonths, daysIn, editorDays, monthDays, monthOf, monthStats, monthWeeks } from "../src/month.ts";
 
 const set = (...d: string[]) => new Set(d);
+
+test("editor always displays six full weeks across short months and year boundaries", () => {
+  for (const month of ["2021-02", "2026-08", "2026-09", "2026-12", "2028-02"]) {
+    const days = editorDays(month);
+    assert.equal(days.length, 42);
+    assert.equal(days[0], monthWeeks(month)[0][0]);
+    assert.deepEqual(days.filter(d => d.startsWith(month)), monthDays(month));
+  }
+  assert.equal(editorDays("2026-09").at(-1), "2026-10-11");
+  assert.equal(editorDays("2026-12").at(-1), "2027-01-10");
+});
 
 test("a month is 28 to 31 days, December taken", () => {
   assert.equal(daysIn("2026-12"), 31);

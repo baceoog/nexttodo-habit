@@ -6,6 +6,7 @@ import {
   doneOf,
   live,
   read,
+  record,
   removeItem,
   restoreItem,
   toggle,
@@ -56,6 +57,42 @@ test("schedule survives persistence, synchronization, rename, trash and restore"
   assert.equal(doneOf("id").has("2026-12-09"), true);
   await assert.rejects(toggle("id", "2026-12-11"));
   assert.equal(doneOf("id").has("2026-12-11"), false);
+});
+test("completion sound follows committed transitions, not taps, notes or failed writes", async () => {
+  const sounds: string[] = [];
+  let fail = false;
+  const ui = { sound: async (name: string) => { sounds.push(name); } };
+  Object.assign(globalThis, { nt: {
+    ui, id: async () => "sound-test",
+    storage: {
+      keys: async () => [],
+      set: async () => { if (fail) throw Error("offline"); },
+    },
+  } });
+  await read();
+  const date = "2026-12-07";
+  await addItem("Reading", "chart-1", [{ from: date, plan: { type: "daily" } }]);
+  const item = live()[0];
+  const tap = () => toggle(item.id, date);
+  await Promise.all([tap(), tap()]);
+  assert.deepEqual(sounds, []);
+  await Promise.all([tap(), tap(), tap()]);
+  await record(item, date, { flag: "yes", note: "one\n- [ ] two" });
+  await tap();
+  await record(item, date, { flag: "skip" });
+  fail = true;
+  await assert.rejects(tap());
+  assert.deepEqual(sounds, ["done"]);
+  fail = false;
+  item.goal = { unit: "pages", target: 5, max: false };
+  await record(item, date, { value: 4 });
+  await record(item, date, { value: 5 });
+  await record(item, date, { value: 6 });
+  assert.deepEqual(sounds, ["done", "done"]);
+  ui.sound = async () => { throw Error("unavailable"); };
+  await record(item, date, { value: 0 });
+  await record(item, date, { value: 7 });
+  assert.ok(doneOf(item.id).has(date));
 });
 test("dragging between equal ranks survives reload and keeps metadata intact", async () => {
   const db = new Map<string, unknown>();

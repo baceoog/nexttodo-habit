@@ -119,7 +119,12 @@ export function record(item: Item, d: string, entry: Entry, parents = observed(i
   }
   const job: Pending = { item, date: d, entry, saved: old, task: Promise.resolve() };
   pending.set(key, job);
-  job.task = flush();
+  job.task = flush().then(() => {
+    // One sound for the final persisted state, even if several taps shared this write.
+    if ((!old || !achieved(item, old, d)) && doneOf(item.id).has(d)) {
+      void playDone();
+    }
+  });
   return job.task;
 
   async function flush() {
@@ -154,6 +159,13 @@ export function record(item: Item, d: string, entry: Entry, parents = observed(i
     } finally {
       if (pending.get(key) === job) pending.delete(key);
     }
+  }
+}
+async function playDone() {
+  try {
+    await nt.ui?.sound?.("done");
+  } catch {
+    // Optional feedback must never turn a successful save into an error.
   }
 }
 export function toggle(id: string, date: string) {

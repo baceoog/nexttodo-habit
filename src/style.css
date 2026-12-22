@@ -147,10 +147,10 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
-/* Days outside the month stay as empty outlines, so the grid keeps its shape. */
+/* Preserve the weekday alignment without outlining empty dates. */
 .day.out {
   background: none;
-  outline: 1px dashed var(--nt-outline-variant);
+  outline: none;
   outline-offset: -1px;
 }
 
@@ -186,7 +186,7 @@ main {
 /* Today and the last tapped day must read on any fill, so both rings are drawn in the ink the cell
    already uses rather than in a theme color that can vanish into a pale cell. */
 .day.today {
-  box-shadow: inset 0 0 0 2px currentColor;
+  box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
 .cal .day.picked {
@@ -201,7 +201,6 @@ main {
   background: var(--nt-surface-container);
 }
 
-/* Settings page: headings and cards, the shapes the host does not draw for us. */
 h2 {
   margin: 10px 4px 6px;
   font-size: 13px;
@@ -209,15 +208,24 @@ h2 {
   color: var(--nt-text-variant);
 }
 
-.group {
-  padding: 4px 14px;
-  border-radius: 16px;
-  background: var(--nt-group);
+#settings {
+  padding: 0;
+  gap: 0;
 }
 
-/* Rows inside one card are separated by a hairline instead of a gap, so the card reads as one block. */
-.group nt-row + nt-row {
-  box-shadow: inset 0 1px 0 var(--nt-outline-variant);
+/* Hosts before API 1.2 provide rows but no card component. */
+#settings nt-card:not(:defined) {
+  display: block;
+  margin: var(--nt-space);
+}
+#settings nt-card[label]:not(:defined)::before {
+  content: attr(label);
+  display: block;
+  margin-bottom: 8px;
+  color: var(--nt-text-variant);
+}
+.mark-guide {
+  padding-inline: var(--nt-space);
 }
 
 .rname {
@@ -418,7 +426,9 @@ strong {
   width: 25px;
   height: 25px;
   border-radius: 50%;
-  background: conic-gradient(var(--c) var(--percent), var(--nt-outline-variant) 0);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--nt-text) 32%, transparent), transparent 44%, color-mix(in srgb, var(--nt-text) 7%, transparent)),
+    conic-gradient(var(--c) var(--percent), color-mix(in srgb, var(--c) 12%, transparent) 0);
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--nt-text) 32%, transparent), inset 0 -1px 1px color-mix(in srgb, var(--nt-outline) 16%, transparent);
   position: relative;
 }
 .matrix .date,
@@ -455,15 +465,13 @@ strong {
 .missed svg {
   opacity: 0.6;
 }
-.mark-guide summary {
-  cursor: pointer;
-  padding: 12px 0;
-}
 .mark-row {
   display: grid;
   grid-template-columns: 22px 1fr;
   gap: 12px;
   padding: 10px 0;
+}
+.mark-row + .mark-row {
   border-top: 1px solid var(--nt-outline-variant);
 }
 .mark-row svg {
@@ -477,20 +485,103 @@ strong {
   border-radius: 5px;
 }
 .profile {
+  justify-content: space-between;
+  align-items: flex-start;
   gap: 14px;
 }
+.profile > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.habit-detail {
+  margin-inline: calc(-1 * var(--nt-space));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 560px) {
+  .habit-detail { margin-inline: -8px; }
+}
+.habit-detail nt-card:not(:defined) {
+  display: block;
+  margin: 8px;
+  background: var(--nt-group);
+  border-radius: var(--nt-radius);
+}
+.habit-detail nt-card[label]:not(:defined)::before {
+  content: attr(label);
+  display: block;
+  padding: 12px 16px 0;
+}
+.detail-summary, .detail-description, .insights { padding: 16px; }
+.detail-description { overflow-wrap: anywhere; }
+.detail-month {
+  --month-inset: clamp(8px, 2vw, 14px);
+  padding: 8px var(--month-inset) var(--month-inset);
+}
+.profile strong { font-size: 1.32em; }
+.profile .dot { vertical-align: .12em; }
+.profile button.edit-habit {
+  flex: none;
+  background: var(--nt-surface-container);
+  color: var(--nt-primary);
+}
+.options button.add-habit {
+  margin-inline-end: 6px;
+  background: var(--nt-primary);
+  color: var(--nt-on-primary);
+}
+.options button.add-habit, .profile button.edit-habit {
+  border: 0;
+  box-sizing: border-box;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.options button.add-habit[data-look="glass"],
+.profile button.edit-habit[data-look="glass"] {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--nt-text) 14%, transparent), transparent 65%),
+    color-mix(in srgb, var(--nt-group) 75%, transparent);
+  color: var(--nt-text);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nt-text) 20%, transparent),
+    inset 0 1px 1px color-mix(in srgb, var(--nt-text) 28%, transparent);
+}
+.options button.add-habit[data-look="paper"],
+.profile button.edit-habit[data-look="paper"] {
+  background: var(--nt-group);
+  color: var(--nt-text);
+  border: 1px solid var(--nt-outline);
+}
+.options button.add-habit:active,
+.profile button.edit-habit:active { transform: scale(.95); }
+.scroll.fade-start { --fade-left: 14px; }
+.scroll.fade-end { --fade-right: 14px; }
+.matrix > .scroll {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px), black calc(100% - var(--fade-right, 0px)), transparent);
+}
+.month-viewport { overflow: clip; overflow-clip-margin: 4px; overflow-anchor: none; }
+.metrics.scheduled > :nth-child(2) b { color: color-mix(in srgb, var(--c) 70%, var(--nt-text)); }
+.annual .sq.selected { outline: 1px solid var(--nt-text); outline-offset: -1px; }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   text-align: center;
   margin: 20px 0 8px;
 }
 .metrics b {
   display: block;
-  font-size: 1.5em;
+  font-size: 1.65em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   color: var(--nt-text);
-  margin-top: 5px;
+  margin-bottom: 4px;
 }
 button.detail-back {
   display: grid;
@@ -555,7 +646,7 @@ button.detail-back:active {
   opacity: 0.8;
 }
 .day.missed svg {
-  color: var(--nt-error);
+  color: color-mix(in srgb, var(--nt-error) 55%, var(--nt-text-variant));
   opacity: 1;
 }
 .day.missed path {
@@ -567,6 +658,21 @@ button.detail-back:active {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
+.habit-form > nt-card:not(:defined)::before {
+  content: attr(label);
+  display: block;
+  color: var(--nt-text-variant);
+  margin: 8px;
+}
+.habit-form > nt-card:not(:defined) .grouped-fields {
+  background: var(--nt-group);
+  border-radius: var(--nt-radius);
+}
+.grouped-fields { padding: 14px; }
+.grouped-fields > h2 { margin: 0; }
+.grouped-fields input { min-width: 0; }
+.switch-row { justify-content: space-between; }
+.switch-row nt-switch { flex: none; }
 .form textarea {
   font: inherit;
   color: var(--nt-text);
@@ -661,8 +767,9 @@ button.detail-back:active {
 .ring::after {
   content: "";
   position: absolute;
-  inset: 19%;
-  background: var(--nt-surface-container);
+  inset: 14%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--nt-text) 14%, transparent), transparent 65%), var(--nt-surface-container);
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--nt-text) 18%, transparent), inset 0 1px 2px color-mix(in srgb, var(--nt-outline) 16%, transparent);
   border-radius: 50%;
 }
 
@@ -718,19 +825,20 @@ button.detail-back:active {
   background: none;
 }
 .management {
-  margin-top: 14px;
   justify-content: space-between;
   border-top: 1px solid var(--nt-outline-variant);
-  padding-top: 8px;
+  margin-top: 14px;
+  padding-top: var(--month-inset);
+}
+.management button {
+  border-radius: max(0px, calc(var(--nt-radius, 24px) - var(--month-inset)));
 }
 .insights,
-.notes,
 .preview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
-.notes button,
 .source-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -775,7 +883,7 @@ button.detail-back:active {
   outline: 1px solid var(--nt-outline);
   outline-offset: -1px;
 }
-.runs-title { margin-top: 12px; }
+.run nt-progress { grid-column: 1/-1; }
 .run {
   display: grid;
   grid-template-columns: minmax(0,1fr) auto auto;
@@ -817,26 +925,107 @@ button.detail-back:active {
 .journal.calendar-editor {
   width: min(480px, 100%);
   max-width: 100%;
-  padding: 12px 6px;
+  margin: auto auto 0;
+  border-radius: 26px 26px 0 0;
+  padding: 10px clamp(4px, 3vw, 16px) max(14px, env(safe-area-inset-bottom));
+  gap: 4px;
+  overscroll-behavior: contain;
 }
-.calendar-editor .journal-head {
-  padding-inline: 8px;
+.calendar-editor::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  margin: auto;
+  border-radius: 4px;
+  background: var(--nt-outline-variant);
 }
-.calendar-editor .cal {
-  gap: 3px;
+.calendar-editor.editing-day ~ .entry-sheet[open] {
+  animation: none;
+  box-shadow: 0 -8px 30px color-mix(in srgb, var(--nt-outline) 16%, transparent);
 }
-.calendar-editor .cal .day {
+.calendar-editor.editing-day ~ .entry-sheet::backdrop {
+  background: color-mix(in srgb, var(--nt-surface) 45%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-editor.editing-day ~ .entry-sheet[open] {
+    animation: entry-overlay .14s ease-out;
+  }
+  @keyframes entry-overlay { from { opacity: 0; } }
+}
+.calendar-editor .journal-head, .calendar-editor > .bar { padding-left: 10px; }
+.calendar-editor .journal-head { font-size: 1.1em; }
+.calendar-editor .journal-head button { font-size: .92em; }
+.calendar-editor .journal-head button, .calendar-editor > .bar button { color: var(--nt-primary); }
+.calendar-editor .journal-head button:focus-visible { outline: 2px solid var(--nt-primary); }
+.sheet-month .bar { gap: 0; }
+.sheet-month .bar button:nth-child(2) {
+  order: -1;
+  margin-right: auto;
+  color: var(--nt-text);
+  font-weight: 600;
+}
+.calendar-editor > .bar {
+  border-top: 1px solid var(--nt-outline-variant);
+  margin-top: 8px;
+  padding-top: 6px;
+}
+.sheet-month { overflow-x: clip; }
+.sheet-week, .round-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.round-grid {
+  margin-bottom: 10px;
+  grid-template-rows: repeat(6, minmax(44px, 1fr));
+  touch-action: pan-y;
+}
+.sheet-week .wd { padding: 6px 0; }
+.round-grid .neighbor { opacity: .25; }
+.calendar-editor .round-grid button.round-date {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: clamp(44px, 7.5dvh, 46px);
   padding: 0;
-  min-height: 52px;
-  font-size: 1em;
+  color: var(--nt-text);
+  background: transparent;
+  -webkit-touch-callout: none;
 }
-@media (max-width: 342px) {
-  .journal.calendar-editor {
-    padding-inline: 1px;
-  }
-  .calendar-editor .cal {
-    gap: 1px;
-  }
+.round-date span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: min(36px, 92%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.round-date.covered:enabled span { border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
+.round-date[aria-pressed=true] span { background: var(--c); color: var(--ink); font-weight: 600; }
+.round-date.today span { outline: 2px solid var(--c); outline-offset: 1px; }
+.round-date.picked-date:not(.today) span { box-shadow: 0 0 0 2px var(--nt-surface), 0 0 0 3px var(--nt-outline-variant); }
+.round-date.has-note span::after {
+  content: "";
+  position: absolute;
+  bottom: -5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--nt-primary);
+}
+.round-date.skip span { text-decoration: line-through; opacity: .65; }
+.round-date:enabled:active span { transform: scale(.9); }
+@media (max-height: 560px) {
+  .journal.calendar-editor { gap: 0; padding-top: 4px; padding-bottom: 6px; }
+  .calendar-editor::before { display: none; }
+  .calendar-editor > .bar, .round-grid { margin: 0; padding-top: 0; }
+  .sheet-week .wd { padding: 2px 0; }
+  .sheet-month { min-height: 0; overflow-y: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-editor[open] { animation: sheet-in .22s ease-out; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
 }
 
 .event-icon {

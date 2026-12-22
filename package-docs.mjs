@@ -6,8 +6,9 @@ const files = unzipSync(readFileSync(path));
 const notices = ["LICENSE", "node_modules/fflate/LICENSE"].map(file => readFileSync(file, "utf8").trim());
 for (const name of ["README.md", "README.en.md"]) {
   const text = strFromU8(files[name]).replace(/<!-- github -->[\s\S]*?<!-- endgithub -->/g, "").trim();
-  files[name] = strToU8(`${text}\n\n## MIT\n\n${notices[0]}\n\n### fflate\n\n${notices[1]}\n`);
+  files[name] = strToU8(`${text}\n\n### MIT\n\n${notices[0]}\n\n### fflate\n\n${notices[1]}\n`);
   writeFileSync(`dist/plugin/${name}`, files[name]);
 }
-if (Object.keys(files).some(name => /\.(png|jpe?g|webp)$/i.test(name))) throw Error("Unexpected screenshot");
+const screenshots = Object.keys(files).filter(name => /\.(png|jpe?g|webp)$/i.test(name));
+if (screenshots.length !== 1 || screenshots[0] !== "docs/overview.webp") throw Error("Expected only the demo screenshot");
 writeFileSync(path, zipSync(files, { level: 0 }));

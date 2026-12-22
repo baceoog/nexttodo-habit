@@ -1,28 +1,11 @@
-.group .transfer-link {
-  position: relative;
+.transfer-link {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 0 4px;
-  text-align: start;
 }
 .transfer-link svg {
   color: var(--nt-primary);
   flex: none;
-}
-.transfer-link + .transfer-link::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 38px;
-  border-top: 1px solid var(--nt-outline-variant);
-}
-.transfer-link + nt-row {
-  box-shadow: inset 0 1px 0 var(--nt-outline-variant);
-}
-.transfer-link:active {
-  background: var(--nt-press);
 }
 
 .journal.transfer[open] {

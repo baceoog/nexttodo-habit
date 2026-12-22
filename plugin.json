@@ -13,13 +13,15 @@
   },
   "homepage": "https://github.com/baceoog/nexttodo-habit",
   "license": "MIT",
-  "version": "0.9.13",
-  "api": "1.0",
+  "version": "0.9.14",
+  "api": "1.2",
+  "dialogs": [{ "id": "checkin", "file": "index.html" }],
   "categories": [
     "habit",
     "stats"
   ],
   "icon": "icon.svg",
+  "screenshots": ["docs/overview.webp"],
   "screens": [
     "phone",
     "computer"

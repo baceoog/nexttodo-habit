@@ -1,7 +1,7 @@
 import { backLayer, guardChanges } from "./back";
 import { today } from "./date";
-import { observed, conflicts, logOf, record, type Item } from "./store";
-import { button, el, tr } from "./ui";
+import { read, observed, conflicts, logOf, record, type Item } from "./store";
+import { button, el, textEditor, tr } from "./ui";
 import { isFree, type Entry } from "./records";
 import "./journal.css";
 
@@ -34,8 +34,23 @@ export function popup(title: string, dismiss?: () => void) {
   return dialog;
 }
 
+export const hosted = nt.context.place === "dialog" && nt.context.id === "checkin";
+let opening = false;
+export function hostDialog(title: string, args: Record<string, string>, refresh: () => void) {
+  if (hosted || typeof nt.ui.dialog !== "function") return false;
+  if (!opening) {
+    opening = true;
+    void nt.ui.dialog("checkin", { title: title.slice(0, 100), args })
+      .then(() => read()).then(refresh)
+      .catch(() => nt.ui.toast(tr("无法打开或刷新打卡记录", "Could not open or refresh check-ins")))
+      .finally(() => { opening = false; });
+  }
+  return true;
+}
+
 export function journal(item: Item, date: string, refresh: () => void) {
   if (date > today()) return;
+  if (hostDialog(tr("打卡记录", "Check-in"), { item: item.id, date }, refresh)) return;
   const dialog = popup(item.name, () => dismiss());
   const parents = observed(item.id,date);
   const original = logOf(item.id)[date] ?? {};
@@ -44,12 +59,37 @@ export function journal(item: Item, date: string, refresh: () => void) {
   input.min = "0";
   input.step = "0.001";
   input.value = original.value?.toString() ?? "";
-  const note = el("textarea");
-  note.rows = 4;
-  note.placeholder = tr("打卡备注（可选）", "Optional note");
-  note.value = original.note ?? "";
-  const actions = el("div", "journal-actions");
-  dialog.append(el("span", "", date));
+  const note = textEditor(original.note ?? "", tr("打卡备注（可选）", "Optional note"), 4);
+  note.setAttribute("aria-label", tr("打卡备注", "Check-in note"));
+  dialog.classList.add("entry-sheet");
+  dialog.setAttribute("aria-label", item.name);
+  const heading = dialog.querySelector("strong")!;
+  heading.append(el("small", "", new Date(date + "T12:00:00").toLocaleDateString(
+    nt.context.language === "zh" ? "zh-CN" : "en-US",
+    { year: "numeric", month: "long", day: "numeric", weekday: "short" },
+  )));
+  const actions = el("div", "entry-options");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", tr("打卡状态", "Status"));
+  const initial = original.flag === "skip" ? "skip" : original.flag === "yes" || original.value !== undefined ? "done" : "clear";
+  let choice = initial;
+  function option(key: typeof initial, label: string) {
+    const control = button(label, () => {
+      choice = key;
+      for (const child of actions.children) child.setAttribute("aria-pressed", String(child === control));
+      error.textContent = "";
+      if (item.goal && key === "done") input.focus();
+    });
+    control.setAttribute("aria-pressed", String(key === initial));
+    actions.append(control);
+  }
+  option("done", item.goal ? tr("记录数值", "Value") : tr("已完成", "Done"));
+  if (!isFree(item, date) || initial === "skip") option("skip", tr("请假", "Skip"));
+  option("clear", tr("未记录", "Unset"));
+  dialog.append(actions);
+  input.oninput = () => {
+    if (choice !== "done") (actions.firstElementChild as HTMLButtonElement).click();
+  };
   if (item.goal) {
     const label = el(
       "label",
@@ -67,7 +107,7 @@ export function journal(item: Item, date: string, refresh: () => void) {
   let busy = false;
   const dismiss = guardChanges(
     () => dialog.close(),
-    () => note.value !== (original.note ?? "") || input.value !== (original.value?.toString() ?? ""),
+    () => choice !== initial || note.value !== (original.note ?? "") || input.value !== (original.value?.toString() ?? ""),
     () => busy,
   );
   async function save(entry: Entry) {
@@ -95,8 +135,15 @@ export function journal(item: Item, date: string, refresh: () => void) {
   }
   const withNote = () => (note.value ? { note: note.value } : {});
   const submit = button(
-    item.goal ? tr("保存数值", "Save value") : tr("完成打卡", "Check in"),
+    tr("保存", "Save"),
     () => {
+      if (choice === initial && input.value === (original.value?.toString() ?? "")) {
+        const copy = { ...original };
+        delete copy.note;
+        return save({ ...copy, ...withNote() });
+      }
+      if (choice === "clear") return save(withNote());
+      if (choice === "skip") return save({ ...withNote(), flag: "skip" });
       if (!item.goal) return save({ ...withNote(), flag: "yes" });
       if (!input.validity.valid || !Number.isFinite(input.valueAsNumber)) {
         error.textContent = tr("请输入非负数，最多三位小数", "Enter a non-negative number with up to three decimals");
@@ -106,20 +153,14 @@ export function journal(item: Item, date: string, refresh: () => void) {
     },
     "primary",
   );
-  actions.append(
-    submit,
-    button(tr("仅保存备注", "Save note only"), () => {
-      const copy = { ...original };
-      delete copy.note;
-      return save({ ...copy, ...withNote() });
-    }),
-  );
-  if (!isFree(item, date)) actions.append(button(tr("请假跳过", "Skip day"), () => save({ ...withNote(), flag: "skip" })));
-  if (original.flag || original.value !== undefined)
-    actions.append(button(tr("清除状态", "Clear status"), () => save(withNote())));
-  dialog.append(note, actions, error);
-  dialog.showModal();
+  dialog.append(note, error, submit);
+  if (hosted) {
+    dialog.classList.add("host-content");
+    dialog.querySelector("button")!.textContent = tr("返回", "Back");
+    dialog.show();
+  } else dialog.showModal();
   const release = backLayer(tr("打卡记录", "Check-in"), dismiss);
   dialog.addEventListener("close", release, { once: true });
   if (item.goal) input.focus();
+  return dialog;
 }

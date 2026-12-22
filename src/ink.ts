@@ -5,10 +5,10 @@ import { colorVar } from "./store";
  * theme and on the color itself. Read the four fills back and give each one the ink that wins on it,
  * otherwise a pale color under dark mode leaves near-white digits on near-white cells.
  */
-export function inksFor(color: string): string[] {
+export function inksFor(color: string, fill = colorVar(color)): string[] {
   const probe = el("i", "sq");
   probe.style.cssText = "position:absolute;left:-9999px;width:0;height:0";
-  probe.style.setProperty("--c", colorVar(color));
+  probe.style.setProperty("--c", fill);
   document.body.append(probe);
   const ink = [""];
   for (let n = 1; n <= 4; n++) {

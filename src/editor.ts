@@ -3,7 +3,7 @@ import { descriptionChanges, effective, habitDescription } from "./records";
 import { today } from "./date";
 import { revise, type Plan } from "./schedule";
 import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
-import { button, el, say, tr, week, zh } from "./ui";
+import { backButton, button, groupCard, el, say, textEditor, tr, week, zh } from "./ui";
 
 export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const prior = item ? effective(item, logOf(item.id)) : [];
@@ -17,16 +17,43 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   name.placeholder = tr("例如，健身", "e.g. Workout");
   name.value = item?.name ?? "";
   const initialName = name.value;
-  const card = el("section", "card form");
+  const card = el("section", "form habit-form");
+  function section(title: string) {
+    const group = groupCard(title);
+    const fields = el("div", "form grouped-fields");
+    group.append(fields);
+    card.append(group);
+    return fields;
+  }
+  function switchControl(label: string, checked: boolean, disabled = false) {
+    const native = !!customElements.get("nt-switch");
+    const control = native
+      ? document.createElement("nt-switch") as HTMLElement & { checked: boolean }
+      : el("input");
+    if (control instanceof HTMLInputElement) control.type = "checkbox";
+    control.checked = checked;
+    control.toggleAttribute("disabled", disabled);
+    control.setAttribute("aria-label", label);
+    const row = el("label", "switch-row", label);
+    row.append(control);
+    return { control, row };
+  }
   root.replaceChildren(card);
-  const head = el("div", "bar");
-  head.append(button(tr("取消", "Cancel"), () => cancel()));
-  if (typeof nt.ui.onBack !== "function") head.append(el("strong", "", item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit")));
-  function field(title: string, control: HTMLElement) {
-    card.append(el("h2", "", title), control);
+  if (typeof nt.ui.onBack !== "function") {
+    const head = el("div", "bar");
+    head.append(
+      button(tr("取消", "Cancel"), () => cancel()),
+      el("strong", "", item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit")),
+    );
+    card.append(head);
+  } else if (nt.context.layout === "wide") {
+    card.append(backButton(tr("返回", "Back"), () => cancel()));
+  }
+  const basic = section(tr("基本信息", "Basics"));
+  function field(title: string, control: HTMLElement, parent = basic) {
+    parent.append(el("h2", "", title), control);
     control.setAttribute("aria-label", title);
   }
-  card.append(head);
   const title = tr("习惯名称", "Habit name");
   const heading = el("h2", "bar", title);
   const counter = el("span", "note");
@@ -35,7 +62,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   hint.id = "habit-name-hint";
   name.setAttribute("aria-label", title);
   name.setAttribute("aria-describedby", hint.id);
-  card.append(heading, name, hint);
+  basic.append(heading, name, hint);
   function checkName() {
     const value = name.value.trim();
     const characters = typeof Intl.Segmenter === "function"
@@ -58,11 +85,17 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   }
   name.oninput = checkName;
   checkName();
-  const description = el("textarea");
-  description.rows = 3;
-  description.placeholder = tr("可选，写下目标、步骤或打卡标准", "Optional goals, steps or criteria");
-  description.value = item ? habitDescription(item) : "";
-  field(tr("习惯描述", "Description"), description);
+  const description = textEditor(
+    item ? habitDescription(item) : "",
+    tr("可选，写下目标、步骤或打卡标准", "Optional goals, steps or criteria"),
+    3,
+  );
+  const descTitle = tr("习惯描述", "Description");
+  const desc = section(descTitle);
+  description.setAttribute("aria-label", descTitle);
+  if (description.tagName === "NT-EDITOR") desc.replaceWith(description);
+  else desc.append(description);
+  const schedule = section(tr("重复计划", "Schedule"));
   const palette = el("div");
   function colors(c: string) {
     color = c;
@@ -75,12 +108,9 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   group.value = item?.group ?? "";
   group.placeholder = tr("可选，例如健康", "Optional, e.g. Health");
   field(tr("分组", "Group"), group);
-  const numeric = el("input");
-  numeric.type = "checkbox";
-  numeric.checked = !!item?.goal;
-  numeric.disabled = !!item && Object.keys(logOf(item.id)).length > 0;
-  const mode = el("label");
-  mode.append(numeric, tr("数值型习惯", "Numeric habit"));
+  const { control: numeric, row: mode } = switchControl(
+    tr("数值型习惯", "Numeric habit"), !!item?.goal, !!item && Object.keys(logOf(item.id)).length > 0,
+  );
   const unit = el("input");
   unit.placeholder = tr("单位，如分钟", "Unit");
   unit.value = item?.goal?.unit ?? "";
@@ -90,25 +120,23 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   target.step = "0.001";
   target.value = String(item?.goal?.target ?? 1);
   target.setAttribute("aria-label", tr("目标值", "Target"));
-  const max = el("input");
-  max.type = "checkbox";
-  max.checked = item?.goal?.max ?? false;
-  const condition = el("label");
-  condition.append(max, tr("不超过目标（默认至少）", "At most (default at least)"));
+  const { control: max, row: condition } = switchControl(
+    tr("不超过目标（默认至少）", "At most (default at least)"), item?.goal?.max ?? false,
+  );
   const goalBox = el("div", "form");
   goalBox.append(target, unit, condition);
   goalBox.hidden = !numeric.checked;
   numeric.onchange = () => (goalBox.hidden = !numeric.checked);
-  card.append(mode, goalBox);
+  section(tr("记录方式", "Tracking")).append(mode, goalBox);
   const types = el("div", "options");
   const details = el("div", "options");
   const number = el("input");
   number.type = "number";
   number.min = "1";
   number.setAttribute("aria-label", tr("次数或天数", "Count or days"));
-  const rolling = el("input");
-  rolling.type = "checkbox";
-  rolling.checked = previous?.type !== "interval" || previous.rolling;
+  const { control: rolling, row: rollingRow } = switchControl(
+    tr("从上次完成日重新计时", "Restart after each check-in"), previous?.type !== "interval" || previous.rolling,
+  );
   function renderOptions() {
     types.replaceChildren();
     details.replaceChildren();
@@ -163,14 +191,11 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
         weekly ? tr("次", "times") : tr("天", "days"),
       );
       if (!weekly) {
-        const label = el("label");
-        label.append(rolling, tr("从上次完成日重新计时", "Restart after each check-in"));
-        details.append(label);
+        details.append(rollingRow);
       }
     }
   }
-  field(tr("重复计划", "Schedule"), types);
-  card.append(details);
+  schedule.append(types, details);
   let automatic = item?.automatic ?? !item;
   const autoText = () => tr("自动 · 从首次记录计算", "Auto · first record");
   const start = button(automatic ? autoText() : from, async () => {
@@ -188,8 +213,8 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       start.textContent = autoText();
     }),
   );
-  field(tr("统计起点（可选，始终允许补记）", "Statistics start (optional)"), starts);
-  if (item) card.append(el("div", "note", tr("更改计划仅从今天起生效。", "Schedule changes start today.")));
+  field(tr("统计起点（可选，始终允许补记）", "Statistics start (optional)"), starts, schedule);
+  if (item) schedule.append(el("div", "note", tr("更改计划仅从今天起生效。", "Schedule changes start today.")));
   renderOptions();
   const error = el("div", "error");
   error.setAttribute("role", "alert");

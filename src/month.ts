@@ -30,6 +30,11 @@ export function monthWeeks(month: string) {
 export const daysIn = (month: string) =>
   Number(month.split("-")[1]) === 12 ? 31 : new Date(Number(month.split("-")[0]), Number(month.split("-")[1]), 0).getDate();
 
+export function editorDays(month: string) {
+  const start = parse(monthWeeks(month)[0][0]);
+  return Array.from({ length: 42 }, (_, i) => day(plus(start, i)));
+}
+
 /** The month's own days, the 1st to the last, no neighbouring ones. */
 export const monthDays = (month: string) => {
   const n = daysIn(month);

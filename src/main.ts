@@ -7,13 +7,13 @@ import { editor } from "./editor";
 import { inksFor } from "./ink";
 import { level } from "./intensity";
 import { monthNav } from "./month-nav";
-import { monthWeeks } from "./month";
+import { addMonths, editorDays, monthWeeks } from "./month";
 import { shift, summary, weekday, type History, type Status } from "./schedule";
 import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
 import { effective, eventStats, habitDescription } from "./records";
-import { journal, popup } from "./journal";
+import { hosted, hostDialog, journal, popup } from "./journal";
 import { insights } from "./insights";
-import { button, describe, el, mark, statusName, tr, week } from "./ui";
+import { backButton, button, groupCard, describe, el, formattedText, mark, statusName, tr, week } from "./ui";
 
 const root = document.querySelector("main")!;
 let active = "",
@@ -23,7 +23,6 @@ let picked: string | undefined;
 let month = today().slice(0, 7);
 let group = "";
 let archived = false;
-let recordMode = false;
 let listTop = 0;
 let slide: Animation | undefined;
 
@@ -62,7 +61,6 @@ function leaveDetail() {
   releaseDetail = undefined;
   navigate("pop", () => {
     active = "";
-    recordMode = false;
     draw();
   });
 }
@@ -125,7 +123,7 @@ function cell(item: Item, d: string, s: Status, editDay?: (date: string) => void
   const open = () => editDay ? editDay(d) : journal(item, d, () => redrawCheck(item, d));
   const b = button(
     "",
-    () => (conflict || editDay || item.goal || recordMode || entry?.note || s === "skip" || s === "inactive" ? open() : check(item, d)),
+    () => (conflict || editDay || item.goal || entry?.note || s === "skip" || s === "inactive" ? open() : check(item, d)),
     s,
   );
   b.dataset.date = d;
@@ -198,7 +196,12 @@ function overview() {
       }),
     );
   }
-  tools.append(button(tr("＋ 新建习惯", "+ New habit"), () => edit(), "primary"));
+  const add = button("", () => edit(), "add-habit");
+  add.dataset.look = nt.context.theme?.controls ?? nt.context.theme?.base ?? "default";
+  add.title = tr("新建习惯", "New habit");
+  add.setAttribute("aria-label", add.title);
+  add.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>';
+  tools.append(add);
   bar.append(status, tools);
   root.append(bar);
   if (!rows.length) {
@@ -276,7 +279,6 @@ function overview() {
     }
     updateSubtitle(h);
     label.append(el("b", "", item.name), subtitle);
-    name.title = item.name + " · " + detail;
     const grip = el("span","grip");
     const circle = h.free ? sparkleIcon() : ring(h);
     grip.append(circle);
@@ -350,6 +352,8 @@ function overview() {
   const todayColumn = scroll.firstElementChild!;
   function syncCorner(event?: Event) {
     offset = scroll.scrollLeft;
+    scroll.classList.toggle("fade-start", offset > 1);
+    scroll.classList.toggle("fade-end", offset + scroll.clientWidth < scroll.scrollWidth - 1);
     const away = offset >= todayColumn.getBoundingClientRect().width - 0.5;
     if (corner.hidden === away) return;
     corner.hidden = away;
@@ -360,20 +364,37 @@ function overview() {
   syncCorner();
 }
 
-function calendar(item: Item, h: History, period: string, selected?: string, editDay?: (date: string) => void) {
+function calendar(item: Item, h: History, period: string, selected?: string) {
   const log = logOf(item.id);
   const weekdays = el("div", "weekdays");
   weekdays.append(...week().map((s) => el("span", "wd", s)));
   const grid = el("div", "cal");
-  const ink = inksFor(item.color);
+  const fill = `color-mix(in srgb, ${colorVar(item.color)} 78%, var(--nt-surface))`;
+  grid.style.setProperty("--c", fill);
+  const ink = inksFor(item.color, fill);
   for (const d of monthWeeks(period).flat()) {
     if (!d.startsWith(period)) {
       grid.append(el("div", "day out"));
       continue;
     }
     const s = h.status(d);
-    const b = cell(item, d, s, editDay);
+    const b = cell(item, d, s);
     b.textContent = String(Number(d.slice(8)));
+    // Some mobile WebViews never send contextmenu for a long press.
+    let hold = 0;
+    const stop = () => clearTimeout(hold);
+    b.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0 || b.disabled) return;
+      hold = window.setTimeout(() => {
+        if (b.isConnected && !document.querySelector("dialog[open]"))
+          b.dispatchEvent(new MouseEvent("contextmenu", { cancelable: true }));
+      }, 500);
+      b.onpointermove = move => {
+        if (Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY) > 10) stop();
+      };
+    };
+    b.onpointerup = b.onpointercancel = b.onpointerleave = stop;
+    b.addEventListener("contextmenu", stop, true);
     b.classList.add("day");
     if (d === selected) b.classList.add("picked");
     if (s === "done" || s === "extra") {
@@ -393,26 +414,136 @@ function calendar(item: Item, h: History, period: string, selected?: string, edi
   return [weekdays, grid];
 }
 
+function animateMonth(grid: HTMLElement, previous: string, period: string) {
+  if (previous === period || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  grid.animate([
+    { transform: period > previous ? "translateX(18%)" : "translateX(-18%)", opacity: 0 },
+    { transform: "translateX(0)", opacity: 1 },
+  ], { duration: 200, easing: "ease-out" });
+}
+
 function editCalendar(item: Item) {
-  const dialog = popup(tr("编辑打卡", "Edit check-ins"));
+  const title = tr("编辑打卡", "Edit check-ins");
+  if (hostDialog(title, { item: item.id, month, selected: picked ?? "" }, draw)) return;
+  const dialog = popup(title);
   dialog.classList.add("calendar-editor");
   dialog.style.setProperty("--c", colorVar(item.color));
-  const body = el("div");
-  dialog.append(body);
-  function render(period: string, selected?: string) {
-    const current = live().find((i) => i.id === item.id);
-    if (!current) return dialog.close();
-    const open = (date: string) => journal(current, date, () => {
-      draw();
-      render(period, date);
-    });
-    const h = historyFor(current);
-    body.replaceChildren(monthNav(period, render, h.nextDue), ...calendar(current, h, period, selected, open));
+  dialog.style.setProperty("--ink", inksFor(item.color)[4]);
+  dialog.querySelector("button")!.textContent = tr("完成", "Done");
+  dialog.setAttribute("aria-label", title);
+  const body = el("div", "sheet-month");
+  const footer = el("div", "bar");
+  footer.append(
+    el("span", "note", item.goal ? tr("轻点日期填写数值", "Tap a date to enter a value") : tr("轻点打卡或撤销，长按编辑", "Tap to toggle · Hold to edit")),
+    button(tr("今天", "Today"), () => render(today().slice(0, 7), today())),
+  );
+  dialog.append(body, footer);
+  let visible = month;
+  function open(date: string) {
+    const current = live().find(i => i.id === item.id);
+    if (!current || !dialog.open || dialog.classList.contains("editing-day")) return;
+    const form = journal(current, date, () => render(visible, date));
+    if (form) {
+      dialog.classList.add("editing-day");
+      form.addEventListener("close", () => dialog.classList.remove("editing-day"), { once: true });
+    }
   }
-  render(month, picked);
+  function render(period: string, selected?: string) {
+    const previous = visible;
+    visible = period;
+    const current = live().find(i => i.id === item.id);
+    if (!current) return dialog.close();
+    const h = historyFor(current);
+    const grid = el("div", "round-grid");
+    const log = logOf(item.id);
+    const weekdays = el("div", "sheet-week");
+    weekdays.append(...week().map(day => el("span", "wd", day)));
+    const last = today().slice(0, 7);
+    for (const date of editorDays(period)) {
+      if (!date.startsWith(period)) {
+        const target = date.slice(0, 7);
+        const neighbor = button(String(Number(date.slice(8))), () => render(target, date), "round-date neighbor");
+        neighbor.disabled = target < "1000-01" || target > last;
+        neighbor.setAttribute("aria-label", tr("跳转至 ", "Go to ") + date);
+        grid.append(neighbor);
+        continue;
+      }
+      const status = h.status(date);
+      const b = cell(current, date, status, open);
+      b.classList.add("round-date");
+      b.classList.toggle("covered", h.covered(date) || status === "rest");
+      b.classList.toggle("picked-date", selected === date);
+      b.append(el("span", "", String(Number(date.slice(8)))));
+      if (log[date]?.note) b.classList.add("has-note");
+      b.classList.remove("annotated");
+      if (!current.goal && status !== "skip" && !conflicts.has("d:" + item.id + ":" + date)) {
+        b.onclick = () => {
+          const focus = document.activeElement === b;
+          const saving = toggle(current.id, date);
+          render(period, date);
+          const updated = body.querySelector<HTMLButtonElement>(`[data-date="${date}"]`);
+          if (focus) updated?.focus({ preventScroll: true });
+          if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+            updated?.firstElementChild?.animate([{ transform: "scale(.78)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], 200);
+          saving.catch(() => {
+            nt.ui.toast(tr("保存失败", "Save failed"));
+            if (dialog.open) render(visible);
+            else draw();
+          });
+        };
+      }
+      grid.append(b);
+    }
+    body.replaceChildren(monthNav(period, render), weekdays, grid);
+    animateMonth(grid, previous, period);
+  }
+  let hold = 0;
+  let suppress = false;
+  body.onpointerdown = e => {
+    suppress = false;
+    const grid = (e.target as Element).closest<HTMLElement>(".round-grid");
+    if (!e.isPrimary || e.button !== 0 || !grid) return;
+    const b = (e.target as Element).closest<HTMLButtonElement>("button[data-date]");
+    const stop = () => {
+      clearTimeout(hold);
+      grid.onpointermove = grid.onpointerup = grid.onpointercancel = grid.onpointerleave = null;
+    };
+    grid.onpointercancel = grid.onpointerleave = stop;
+    if (b && !b.disabled) hold = window.setTimeout(() => {
+      stop();
+      suppress = true;
+      open(b.dataset.date!);
+    }, 500);
+    grid.onpointermove = move => {
+      if (Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY) > 10) {
+        clearTimeout(hold);
+        suppress = true;
+      }
+    };
+    grid.onpointerup = up => {
+      stop();
+      const dx = up.clientX - e.clientX;
+      const dy = up.clientY - e.clientY;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      suppress = true;
+      const next = addMonths(visible, dx < 0 ? 1 : -1);
+      if (next >= "1000-01" && next <= today().slice(0, 7)) render(next);
+    };
+  };
+  body.addEventListener("click", e => {
+    if (suppress && e.detail) e.stopPropagation();
+  }, true);
+  render(month > today().slice(0, 7) ? today().slice(0, 7) : month, picked);
+  if (hosted) {
+    dialog.classList.add("host-content");
+    dialog.querySelector(".journal-head")!.remove();
+    dialog.show();
+    dialog.addEventListener("close", () => void nt.ui.close(), { once: true });
+    return;
+  }
   dialog.showModal();
-  const release = backLayer(tr("编辑打卡", "Edit check-ins"), () => dialog.close());
-  dialog.addEventListener("close", release, { once: true });
+  const release = backLayer(title, () => dialog.close());
+  dialog.addEventListener("close", () => { clearTimeout(hold); release(); draw(); }, { once: true });
 }
 
 function detail(item: Item) {
@@ -423,25 +554,29 @@ function detail(item: Item) {
   const rules = effective(item, log);
   const plan = rules.at(-1)!.plan;
   const stats = summary(h, month, checks);
-  const bar = el("div", "bar");
-  const back = button("", leaveDetail, "detail-back");
-  back.innerHTML = `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
-    <path d="M15.5 5 8.5 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`;
-  back.setAttribute("aria-label", tr("返回习惯列表", "Back to habits"));
-  if (typeof nt.ui.onBack === "function") bar.style.justifyContent = "flex-end";
-  else bar.append(back);
-  bar.append(button(tr("编辑", "Edit"), () => edit(item)));
-  const card = el("section", "card");
-  card.style.setProperty("--c", colorVar(item.color));
+  if (typeof nt.ui.onBack !== "function" || nt.context.layout === "wide") {
+    root.append(backButton(tr("返回习惯列表", "Back to habits"), leaveDetail));
+  }
+  const content = el("div", "habit-detail");
+  content.style.setProperty("--c", colorVar(item.color));
+  root.append(content);
+  const card = el("section", "detail-summary");
   const top = el("div", "profile");
   const label = el("div");
-  label.append(el("strong", "", item.name), el("div", "note", [describe(plan), progress(h)].filter(Boolean).join(" · ")));
-  top.append(label);
+  const name = el("strong", "", item.name);
+  name.prepend(el("i", "dot"));
+  label.append(name, el("div", "note", [describe(plan), progress(h)].filter(Boolean).join(" · ")));
+  const pencil = button("", () => edit(item), "edit-habit");
+  pencil.title = tr("编辑习惯", "Edit habit");
+  pencil.setAttribute("aria-label", pencil.title);
+  pencil.dataset.look = nt.context.theme?.controls ?? nt.context.theme?.base ?? "default";
+  pencil.innerHTML = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>';
+  top.append(label, pencil);
   const metrics = el("div", "metrics");
   const weeks = plan.type === "weekly";
   const events = h.free ? eventStats(log, month) : undefined;
   const unit = item.goal?.unit ?? "";
+  metrics.classList.toggle("scheduled", !events);
   for (const [title, value] of events ? [
     [unit ? tr("本月", "Month") : tr("本月次数", "Month"), events.monthly + unit],
     [unit ? tr("本年", "Year") : tr("本年次数", "Year"), events.annual + unit],
@@ -454,21 +589,30 @@ function detail(item: Item) {
     [weeks ? tr("最长周数", "Best weeks") : tr("最长次数", "Best"), h.best],
   ] as const) {
     const metric = el("div", "note", title);
-    metric.append(el("b", "", String(value)));
+    metric.prepend(el("b", "", String(value)));
     metrics.append(metric);
   }
+  const viewport = el("div", "month-viewport");
   const nav = monthNav(month, (target, date) => {
+    const height = viewport.getBoundingClientRect().height;
+    const previous = month;
     month = target;
     picked = date;
     draw();
+    const dates = root.querySelector<HTMLElement>(".cal");
+    if (dates) animateMonth(dates, previous, target);
+    const next = root.querySelector<HTMLElement>(".month-viewport");
+    if (next && previous !== target && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const end = next.getBoundingClientRect().height;
+      if (height !== end) {
+        next.animate([{ height: height + "px" }, { height: end + "px" }], {
+          duration: 250, easing: "cubic-bezier(.22,.61,.36,1)",
+        });
+      }
+    }
     root.querySelector<HTMLElement>(".day.picked")?.scrollIntoView({ block: "nearest" });
   }, h.nextDue);
   const [weekdays, grid] = calendar(item, h, month, picked);
-  const mode = button(tr("备注 / 请假", "Notes / skip"), () => {
-    recordMode = !recordMode;
-    draw();
-  });
-  mode.setAttribute("aria-pressed", String(recordMode));
   const actions = el("div", "options management");
   const paused = item.pauses?.at(-1) && !item.pauses.at(-1)?.to;
   async function change(patch: Partial<Item>) {
@@ -480,7 +624,6 @@ function detail(item: Item) {
     }
   }
   actions.append(
-    mode,
     button(paused ? tr("恢复习惯", "Resume") : tr("暂停习惯", "Pause"), () => {
       const pauses = [...(item.pauses ?? [])];
       if (paused) {
@@ -489,11 +632,11 @@ function detail(item: Item) {
       } else pauses.push({ from: today() });
       return change({ pauses });
     }),
-    button(item.archived ? tr("取消归档", "Unarchive") : tr("归档", "Archive"), async () => {
+    button(item.archived ? tr("取消归档", "Unarchive") : tr("归档习惯", "Archive habit"), async () => {
       await change({ archived: !item.archived });
       navigate("pop", () => {
         active = "";
-        archived = recordMode = false;
+        archived = false;
         draw();
       });
     }),
@@ -501,24 +644,35 @@ function detail(item: Item) {
   card.append(top);
   if (item.goal && !h.free)
     card.append(el("div", "note", (item.goal.max ? "≤ " : "≥ ") + item.goal.target + " " + item.goal.unit));
-  card.append(metrics, nav, weekdays, grid, actions);
-  if (recordMode)
-    card.append(
-      el(
-        "p",
-        "note",
-        tr("点击日期编辑记录，再次点「备注 / 请假」退出。", "Select a date to edit. Tap Notes / skip again to exit."),
-      ),
-    );
-  root.append(bar, card);
+  viewport.append(grid);
+  card.append(metrics);
+  const calendarBody = el("section", "detail-month");
+  calendarBody.append(nav, weekdays, viewport, actions);
+  content.append(groupCard("", card), groupCard("", calendarBody));
+  const text = habitDescription(item);
+  if (text.trim()) {
+    const description = el("div", "detail-description");
+    description.append(formattedText(text));
+    content.append(groupCard(tr("习惯描述", "Description"), description));
+  }
   const notes = Object.entries(log)
-    .filter(([date, entry]) => date.startsWith(month) && entry.note)
+    .filter(([date, entry]) => date.startsWith(month) && entry.note?.trim())
     .sort(([left], [right]) => right.localeCompare(left));
   if (notes.length) {
-    const list = el("section", "card notes");
-    list.append(el("strong", "", tr("本月备注", "Monthly notes")));
-    for (const [date, entry] of notes) list.append(button(date + " · " + entry.note, () => journal(item, date, draw)));
-    root.append(list);
+    const list = groupCard(tr("本月备注", "Monthly notes"));
+    for (const [date, entry] of notes) {
+      const row = document.createElement("nt-row");
+      row.setAttribute("clickable", "");
+      const note = formattedText(entry.note!);
+      note.slot = "sub";
+      row.append(date, note);
+      row.onclick = event => {
+        if (!event.composedPath().some(node => node instanceof HTMLAnchorElement))
+          journal(item, date, draw);
+      };
+      list.append(row);
+    }
+    content.append(list);
   }
   const statsCard = insights(month.slice(0, 4), h, (date) => {
     month = date.slice(0, 7);
@@ -526,10 +680,7 @@ function detail(item: Item) {
     draw();
     root.querySelector(".day.picked")?.scrollIntoView({ block: "center" });
   }, () => editCalendar(item));
-  statsCard.style.setProperty("--c", colorVar(item.color));
-  root.append(statsCard);
-  const text = habitDescription(item);
-  if (text) root.append(el("div", "card source-text", text));
+  content.append(...statsCard);
 }
 
 function draw() {
@@ -556,19 +707,41 @@ async function load() {
   if (refreshOverview) refreshOverview();
   else draw();
 }
-let refresh = 0;
-nt.on("data", () => {
-  clearTimeout(refresh);
-  refresh = window.setTimeout(function reloadWhenIdle() {
-    if (root.querySelector(".habit:active, .habit.holding")) {
-      refresh = window.setTimeout(reloadWhenIdle, 100);
-      return;
-    }
-    void load();
-  }, 100);
-});
-nt.on("context", draw);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) void load().then(() => maintain());
-});
-void load().then(() => maintain());
+async function showCheckin() {
+  root.hidden = true;
+  const args = nt.context.args as Record<string, string>;
+  await read();
+  const item = live().find(i => i.id === args?.item);
+  if (!item) return nt.ui.close();
+  if (args.date) {
+    const form = journal(item, args.date, () => {});
+    if (!form) return nt.ui.close();
+    form.addEventListener("close", () => void nt.ui.close(), { once: true });
+  } else {
+    month = args.month;
+    picked = args.selected || undefined;
+    editCalendar(item);
+  }
+}
+
+function startPage() {
+  let refresh = 0;
+  nt.on("data", () => {
+    clearTimeout(refresh);
+    refresh = window.setTimeout(function reloadWhenIdle() {
+      if (root.querySelector(".habit:active, .habit.holding")) {
+        refresh = window.setTimeout(reloadWhenIdle, 100);
+        return;
+      }
+      void load();
+    }, 100);
+  });
+  nt.on("context", draw);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void load().then(() => maintain());
+  });
+  void load().then(() => maintain());
+}
+
+if (hosted) void showCheckin().catch(() => nt.ui.toast(tr("加载失败", "Loading failed")));
+else startPage();

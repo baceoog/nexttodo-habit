@@ -5,6 +5,7 @@ body {
 }
 
 input,
+nt-editor,
 textarea,
 [contenteditable]:not([contenteditable="false"]) {
   -webkit-user-select: text;

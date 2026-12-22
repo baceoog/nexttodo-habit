@@ -44,12 +44,46 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text
   e.textContent = text;
   return e;
 }
+export function groupCard(label = "", ...children: HTMLElement[]) {
+  const group = document.createElement("nt-card");
+  if (label) group.setAttribute("label", label);
+  group.append(...children);
+  return group;
+}
+
+export function textEditor(value: string, placeholder: string, rows: number) {
+  const field = customElements.get("nt-editor")
+    ? document.createElement("nt-editor") as HTMLElement & { value: string }
+    : document.createElement("textarea");
+  if (field instanceof HTMLTextAreaElement) field.rows = rows;
+  field.setAttribute("placeholder", placeholder);
+  field.value = value;
+  return field;
+}
+
+export function formattedText(text: string) {
+  if (!customElements.get("nt-markdown")) return el("div", "source-text", text);
+  const view = document.createElement("nt-markdown");
+  view.setAttribute("text", text);
+  return view;
+}
+
 export function button(label: string, action: () => unknown, cls = "") {
   const b = el("button", cls, label);
   b.type = "button";
   b.onclick = action;
   return b;
 }
+export function backButton(label: string, action: () => void) {
+  const back = button("", action, "detail-back");
+  back.innerHTML = `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M15.5 5 8.5 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+  back.setAttribute("aria-label", label);
+  back.title = label;
+  return back;
+}
+
 export function mark(s: Status) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

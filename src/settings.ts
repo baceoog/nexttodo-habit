@@ -1,7 +1,7 @@
 import { maintain, due, bytes, type Batch, type Schedule } from "./archive";
 import "./style.css";
 import { importHabits, exportHabits } from "./transfer";
-import { button, mark, statusName, tr } from "./ui";
+import { groupCard as card, button, mark, statusName, tr } from "./ui";
 import { colorVar, daysLeft, live, read, restoreItem, tidy, trashed } from "./store";
 
 const TEXT = {
@@ -10,8 +10,8 @@ const TEXT = {
     none: "没有最近删除的习惯",
     restore: "恢复",
     left: (n: number) => (n ? `${n} 天后彻底删除` : "即将彻底删除"),
-    stats: "数据",
-    items: "习惯",
+    stats: "导入与导出",
+    items: "习惯数量",
     failed: "保存失败",
   },
   en: {
@@ -19,8 +19,8 @@ const TEXT = {
     none: "Nothing deleted recently",
     restore: "Restore",
     left: (n: number) => (n ? `Gone for good in ${n} day${n === 1 ? "" : "s"}` : "Going for good soon"),
-    stats: "Data",
-    items: "Habits",
+    stats: "Import and export",
+    items: "Habit count",
     failed: "Couldn't save",
   },
 };
@@ -52,17 +52,23 @@ async function storageInfo(group: HTMLElement) {
     .map((k) => data.get(k) as Batch)
     .filter(Boolean);
   const size = (n: number) => (n / 1024).toFixed(2) + " KiB";
-  const setting = el("nt-row", "", tr("自动压缩 · 每季度", "Auto-compress quarterly"));
-  const toggle = button(enabled ? tr("已开启", "On") : tr("已关闭", "Off"), async () => {
+  const label = tr("自动压缩 · 每季度", "Auto-compress quarterly");
+  const setting = el("nt-row", "", label);
+  const toggle = el("nt-switch");
+  toggle.setAttribute("aria-label", label);
+  toggle.toggleAttribute("checked", enabled);
+  toggle.addEventListener("change", async () => {
+    toggle.setAttribute("disabled", "");
     try {
-      await nt.storage.set("archive-off", enabled);
+      await nt.storage.set("archive-off", !toggle.hasAttribute("checked"));
       draw();
     } catch {
+      toggle.toggleAttribute("checked", enabled);
+      toggle.removeAttribute("disabled");
       nt.ui.toast(say().failed);
     }
   });
   toggle.slot = "end";
-  toggle.setAttribute("aria-pressed", String(enabled));
   setting.append(toggle);
   const run = button(
     tr("立即压缩", "Compress now"),
@@ -81,6 +87,10 @@ async function storageInfo(group: HTMLElement) {
     "primary",
   );
   const schedule = (data.get("archive-clock") ?? {}) as Schedule;
+  const note = el("span", "", tr("保留最近 30 天。仅压缩新版新增的打卡和修改记录。", "Keeps 30 days. Only new edits are compressed."));
+  note.slot = "note";
+  const actions = el("nt-row");
+  actions.append(run);
   group.append(
     row(tr("数据用量", "Usage"), size(bytes(Object.fromEntries(data))) + " / 1 MB"),
     setting,
@@ -93,20 +103,13 @@ async function storageInfo(group: HTMLElement) {
         .at(-1) ?? "—",
     ),
     row(tr("压缩节省（估算）", "Estimated savings"), size(batches.reduce((sum, b) => sum + b.saved, 0))),
-    el(
-      "p",
-      "note",
-      tr("保留最近 30 天。仅压缩新版新增的打卡和修改记录。", "Keeps 30 days. Only new edits are compressed."),
-    ),
-    run,
+    actions,
+    note,
   );
 }
 
 function markGuide() {
-  const guide = document.createElement("details");
-  guide.className = "group mark-guide";
-  guide.open = !!box.querySelector(".mark-guide[open]");
-  guide.append(el("summary", "", tr("打卡标记说明", "Check-in symbols")));
+  const guide = el("div", "mark-guide");
   const meanings = {
     done: tr("按计划完成了打卡。", "You met the scheduled goal."),
     rest: tr("之前的打卡已覆盖这一天，不增加实际打卡次数。", "Earlier check-ins cover this day. It adds no check-in."),
@@ -130,7 +133,7 @@ function markGuide() {
 
 function draw() {
   const t = say();
-  const trash = el("div", "group");
+  const trash = card(t.trash);
   const list = trashed();
   if (!list.length) trash.append(el("nt-row", "", t.none));
   for (const item of list) {
@@ -148,32 +151,30 @@ function draw() {
     r.append(name, sub, b);
     trash.append(r);
   }
-  const stats = el("div", "group");
+  const transfers = card(t.stats);
   function transferRow(label: string, arrow: string, action: () => void) {
-    const control = button(label, action, "transfer-link");
+    const control = el("nt-row");
+    control.setAttribute("clickable", "");
+    control.addEventListener("click", action);
     control.setAttribute("aria-haspopup", "dialog");
-    control.insertAdjacentHTML("afterbegin", `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
+    const content = el("span", "transfer-link", label);
+    content.insertAdjacentHTML("afterbegin", `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
       fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 3v11 ${arrow}"/>
     </svg>`);
+    control.append(content);
     return control;
   }
-  stats.append(
+  transfers.append(
     transferRow(tr("导入习惯", "Import habits"), "M7.5 9.5 12 14l4.5-4.5", () => importHabits(() => void read().then(draw))),
     transferRow(tr("导出习惯", "Export habits"), "M7.5 7.5 12 3l4.5 4.5", exportHabits),
-    row(t.items, String(live().length)),
   );
-  const storage = el("div", "group");
-  box.replaceChildren(
-    el("h2", "", t.stats),
-    stats,
-    el("h2", "", tr("存储管理", "Storage")),
-    storage,
-    el("h2", "", tr("使用说明", "Help")),
-    markGuide(),
-    el("h2", "", t.trash),
-    trash,
-  );
+  const stats = card();
+  stats.append(row(t.items, String(live().length)));
+  const storage = card(tr("存储管理", "Storage"));
+  const help = card(tr("标记说明", "Check-in symbols"));
+  help.append(markGuide());
+  box.replaceChildren(stats, transfers, storage, trash, help);
   void storageInfo(storage).catch(() => (storage.textContent = say().failed));
 }
 
