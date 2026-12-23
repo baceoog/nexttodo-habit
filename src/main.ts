@@ -97,6 +97,7 @@ function habitAction(item?: Item) {
 function edit(item?: Item) {
   if (editing) return;
   navigate("push", () => {
+    stopPrefetch();
     refreshOverview = undefined;
     editing = true;
     root.className = "";
@@ -108,6 +109,11 @@ function edit(item?: Item) {
   });
 }
 let refreshOverview: ((id?: string, date?: string) => void) | undefined;
+let cancelPrefetch: (() => void) | undefined;
+function stopPrefetch() {
+  cancelPrefetch?.();
+  cancelPrefetch = undefined;
+}
 
 function redrawCheck(item: Item, date?: string) {
   if (refreshOverview) refreshOverview(item.id, date);
@@ -298,7 +304,10 @@ function overview() {
   const limit = 1 + (Date.parse(now) - Date.parse(earliest)) / 86400000;
   let loaded = batch;
   let first = 0;
-  let dates = Array.from({ length: batch }, (_, i) => shift(now, -i));
+  // Keep the scroll range independent of the number of mounted columns.
+  const narrow = matchMedia("(max-width: 560px)");
+  const initial = narrow.matches && !offset ? 8 : batch;
+  let dates = Array.from({ length: initial }, (_, i) => shift(now, -i));
   const headers = new Map<string, HTMLElement>();
   const renderRows: (() => void)[] = [];
   function position(node: HTMLElement, column: number, row: number) {
@@ -492,6 +501,25 @@ function overview() {
   }
   if (offset && width()) extend(Math.ceil(offset / width()) + batch);
   scroll.scrollLeft = offset;
+  function grow(size: number) {
+    while (dates.length < size) dates.push(shift(now, -(first + dates.length)));
+    renderDates();
+  }
+  function prefetch() {
+    cancelPrefetch = undefined;
+    if (!table.isConnected || document.hidden || first || dates.length >= 16) return;
+    grow(Math.min(16, dates.length + 2));
+    if (dates.length < 16) schedulePrefetch();
+  }
+  function schedulePrefetch() {
+    if (typeof requestIdleCallback === "function") {
+      const id = requestIdleCallback(prefetch);
+      cancelPrefetch = () => cancelIdleCallback(id);
+    } else {
+      const id = window.setTimeout(prefetch, 80);
+      cancelPrefetch = () => clearTimeout(id);
+    }
+  }
   let idle: ReturnType<typeof setTimeout>;
   function syncCorner(event?: Event) {
     const column = width();
@@ -501,8 +529,13 @@ function overview() {
     const start = Math.floor(offset / column);
     const end = Math.ceil((offset + scroll.clientWidth) / column);
     extend(end + 5);
+    const more = offset + scroll.clientWidth < loaded * column - 1;
+    // Keep earlier columns on the first swipe instead of recycling cells each frame.
+    if (!first && dates.length < batch && (!narrow.matches || end + 2 > dates.length)) {
+      grow(narrow.matches ? Math.min(batch, end + 3) : batch);
+    }
     // Keep the full scroll range, but only mount a buffer around the viewport.
-    if (start < first + 4 || end > first + dates.length - 4) {
+    if (dates.length >= batch && (start < first + 4 || end > first + dates.length - 4)) {
       const size = Math.min(loaded, Math.max(batch, end - start + 16));
       const next = Math.max(0, Math.min(start - 8, loaded - size));
       if (first !== next || dates.length !== size) {
@@ -517,7 +550,7 @@ function overview() {
       idle = setTimeout(() => scroll.classList.remove("scrolling"), 850);
     }
     frame.classList.toggle("fade-start", offset > 1);
-    frame.classList.toggle("fade-end", offset + scroll.clientWidth < scroll.scrollWidth - 1);
+    frame.classList.toggle("fade-end", more);
     const away = offset >= column - 0.5;
     if (corner.hidden === away) return;
     corner.hidden = away;
@@ -536,6 +569,10 @@ function overview() {
   resize.observe(table);
   new ResizeObserver(() => requestAnimationFrame(syncFooter)).observe(list);
   syncCorner();
+  if (dates.length < 16 && !document.hidden) {
+    const id = requestAnimationFrame(schedulePrefetch);
+    cancelPrefetch = () => cancelAnimationFrame(id);
+  }
 }
 
 function calendar(item: Item, h: History, period: string, selected?: string) {
@@ -869,6 +906,7 @@ function draw() {
   if (editing) return;
   const top = document.documentElement.scrollTop;
   const y = root.querySelector(".matrix-body")?.scrollTop ?? 0;
+  stopPrefetch();
   refreshOverview = undefined;
   root.replaceChildren();
   const item = live().find((i) => i.id === active);
@@ -883,10 +921,11 @@ function draw() {
   if (matrix) matrix.scrollTop = y;
   document.documentElement.scrollTop = top;
 }
-async function load() {
-  await read();
+async function load(maintainAfterRead = false) {
+  if (!await read()) return;
   if (refreshOverview) refreshOverview();
   else draw();
+  if (maintainAfterRead) void maintain();
 }
 async function showHostedDialog() {
   root.hidden = true;
@@ -919,11 +958,27 @@ function startPage() {
       void load();
     }, 100);
   });
-  nt.on("context", draw);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void load().then(() => maintain());
+  function viewContext() {
+    const { language, layout, theme } = nt.context;
+    return [language, layout, theme?.controls ?? theme?.base].join(":");
+  }
+  let context = viewContext();
+  nt.on("context", () => {
+    const next = viewContext();
+    if (next === context) return;
+    context = next;
+    // Before the first successful read, an empty store says nothing about the user's habits.
+    if (root.childElementCount) draw();
   });
-  void load().then(() => maintain());
+  let hidden = document.hidden;
+  document.addEventListener("visibilitychange", () => {
+    if (hidden === document.hidden) return;
+    hidden = document.hidden;
+    clearTimeout(refresh);
+    if (hidden) stopPrefetch();
+    else void load(true);
+  });
+  if (!hidden) void load(true);
 }
 
 if (hosted) void showHostedDialog().catch(() => nt.ui.toast(tr("加载失败", "Loading failed")));

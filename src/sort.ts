@@ -14,30 +14,34 @@ export function sortable(table: HTMLElement, items: Item[], reload: () => Promis
     await reload();
   }
   rows.forEach((row, i) => {
-    const grip = row.querySelector<HTMLElement>(".grip")!;
+    row.classList.add("sortable");
     row.onkeydown = (e) => {
       if (!e.altKey || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
       e.preventDefault();
       const j = i + (e.key === "ArrowDown" ? 1 : -1);
       void move(i, j).then(() => document.querySelectorAll<HTMLButtonElement>(".matrix .habit")[j]?.focus());
     };
-    grip.oncontextmenu = (e) => e.preventDefault();
+    row.oncontextmenu = (e) => e.preventDefault();
     let suppressClick = false;
-    grip.onclick = (event) => {
-      if (suppressClick) event.stopPropagation();
-    };
+    row.addEventListener("click", (event) => {
+      if (suppressClick && event.detail !== 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, true);
     // Allow native scrolling until a long press commits to reordering.
-    grip.addEventListener("touchmove", (event) => {
+    row.addEventListener("touchmove", (event) => {
       if (row.classList.contains("dragging") && event.cancelable) event.preventDefault();
     }, { passive: false });
-    grip.onpointerdown = (e) => {
+    row.onpointerdown = (e) => {
       if (!e.isPrimary || e.button !== 0) return;
       suppressClick = false;
-      grip.setPointerCapture(e.pointerId);
+      row.setPointerCapture(e.pointerId);
       row.classList.add("holding");
       const startDrag = () => {
         suppressClick = true;
         row.classList.add("dragging");
+        if (e.pointerType === "touch" && nt.context.can?.vibrate) void nt.device.vibrate(12).catch(() => {});
       };
       const timer = window.setTimeout(startDrag, 350);
       let y = e.clientY,
@@ -61,10 +65,10 @@ export function sortable(table: HTMLElement, items: Item[], reload: () => Promis
         cancelAnimationFrame(frame);
         row.classList.remove("holding", "dragging");
         rows[target].classList.remove("before", "after");
-        grip.onpointerup = grip.onpointermove = grip.onpointercancel = grip.onlostpointercapture = null;
+        row.onpointerup = row.onpointermove = row.onpointercancel = row.onlostpointercapture = null;
         if (event.type === "pointerup") void move(i, target);
       };
-      grip.onpointermove = (event) => {
+      row.onpointermove = (event) => {
         if (event.pointerId !== e.pointerId) return;
         if (!row.classList.contains("dragging")) {
           if (Math.hypot(event.clientX - e.clientX, event.clientY - e.clientY) <= 8) return;
@@ -77,7 +81,7 @@ export function sortable(table: HTMLElement, items: Item[], reload: () => Promis
         cancelAnimationFrame(frame);
         update();
       };
-      grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = finish;
+      row.onpointerup = row.onpointercancel = row.onlostpointercapture = finish;
     };
   });
 }

@@ -1166,11 +1166,15 @@ button.detail-back:not([data-look="glass"]):active::before {
   width: 40px;
   height: 48px;
   margin-inline: -7px;
+}
+.habit.sortable {
   cursor: grab;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   touch-action: pan-y pinch-zoom;
   user-select: none;
 }
-.habit.dragging { opacity: .55; }
+.habit.dragging { cursor: grabbing; opacity: .55; }
 .habit.before { box-shadow: inset 0 3px var(--nt-primary); }
 .habit.after { box-shadow: inset 0 -3px var(--nt-primary); }
 .edit-calendar {
