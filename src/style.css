@@ -556,6 +556,10 @@ strong {
   flex-direction: column;
   gap: 3px;
 }
+.matrix .corner:not(.jump) {
+  font-size: 15px;
+  font-weight: 600;
+}
 .matrix .date.today {
   color: var(--nt-primary);
   /* Leave the host card's inset highlight visible above today's fill. */
@@ -932,6 +936,21 @@ button.detail-back:not([data-look="glass"]):active::before {
   }
 }
 @media (max-width: 560px) {
+  .matrix .date,
+  .matrix .corner {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  .matrix .date {
+    font-size: 13px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .matrix .date b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .matrix .date.today b { font-weight: 700; }
   main {
     padding: 8px;
   }
