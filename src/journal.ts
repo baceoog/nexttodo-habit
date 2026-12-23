@@ -42,7 +42,7 @@ export function hostDialog(title: string, args: Record<string, string>, refresh:
     opening = true;
     void nt.ui.dialog("checkin", { title: title.slice(0, 100), args })
       .then(() => read()).then(refresh)
-      .catch(() => nt.ui.toast(tr("无法打开或刷新打卡记录", "Could not open or refresh check-ins")))
+      .catch(() => nt.ui.toast(tr("无法打开弹窗或刷新数据", "Could not open dialog or refresh data")))
       .finally(() => { opening = false; });
   }
   return true;

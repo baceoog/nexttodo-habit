@@ -224,6 +224,16 @@ h2 {
   margin-bottom: 8px;
   color: var(--nt-text-variant);
 }
+.habit-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  font-size: 1rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
 .stat-explanation {
   white-space: normal;
   line-height: 1.55;
@@ -281,20 +291,20 @@ button:disabled {
   .cal .day.today:is(.done, .extra):hover {
     box-shadow: inset 0 0 0 3px currentColor;
   }
-  button:enabled:hover:not(:where(.day.done, .day.extra, .annual .sq)) {
+  button:enabled:hover:not(:where(.day.done, .day.extra, .annual .sq, .round-action)) {
     background-color: var(--nt-press);
   }
   button.primary:enabled:hover {
     background: var(--nt-primary);
     filter: brightness(0.95);
   }
-  button.detail-back:enabled:hover {
+  button.detail-back:not([data-look="glass"]):enabled:hover::before {
     background: color-mix(in srgb, currentColor 16%, transparent);
   }
 }
 /* Touch browsers can keep :hover on a replaced cell until the next tap. */
 @media (hover: none) {
-  button:enabled:active:not([data-date], .sq), button:enabled.touch-pressed {
+  button:enabled:active:not([data-date], .sq, .round-action), button:enabled.touch-pressed {
     background-image: linear-gradient(var(--nt-press), var(--nt-press));
   }
 }
@@ -628,17 +638,24 @@ strong {
 }
 .profile strong { font-size: 1.32em; }
 .profile .dot { vertical-align: .12em; }
-.profile button.edit-habit {
+button.edit-habit {
   flex: none;
-  background: var(--nt-surface-container);
+  --shell: var(--nt-surface-container);
   color: var(--nt-primary);
 }
-.options button.add-habit {
+button.add-habit {
   margin-inline-end: 6px;
-  background: var(--nt-primary);
+  --shell: var(--nt-primary);
   color: var(--nt-on-primary);
 }
-.options button.add-habit, .profile button.edit-habit {
+button.round-action {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  /* Reserve single-finger drags starting on the button for the glass effect. */
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
   border: 0;
   box-sizing: border-box;
   grid-template-columns: 1fr;
@@ -650,9 +667,20 @@ strong {
   padding: 0;
   border-radius: 50%;
 }
-.today-pill[data-look="glass"],
-.options button.add-habit[data-look="glass"],
-.profile button.edit-habit[data-look="glass"] {
+/* Deform only the shell so the icon and hit target stay anchored. */
+button.round-action::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--shell, transparent);
+}
+button.round-action[data-look="glass"] {
+  color: var(--nt-text);
+}
+.today-pill[data-look="glass"] {
   background: linear-gradient(150deg, color-mix(in srgb, var(--nt-text) 14%, transparent), transparent 65%),
     color-mix(in srgb, var(--nt-group) 75%, transparent);
   color: var(--nt-text);
@@ -661,15 +689,35 @@ strong {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nt-text) 20%, transparent),
     inset 0 1px 1px color-mix(in srgb, var(--nt-text) 28%, transparent);
 }
+button.round-action[data-look="paper"] { color: var(--nt-text); }
 .today-pill[data-look="paper"],
-.options button.add-habit[data-look="paper"],
-.profile button.edit-habit[data-look="paper"] {
+button:is(.add-habit, .edit-habit)[data-look="paper"]::before {
   background: var(--nt-group);
   color: var(--nt-text);
   border: 1px solid var(--nt-outline);
 }
-.options button.add-habit:active,
-.profile button.edit-habit:active { transform: scale(.95); }
+button.round-action[data-look="glass"]::before {
+  background: radial-gradient(ellipse at var(--glow, 25% 5%),
+      color-mix(in srgb, var(--nt-text) 22%, transparent), transparent 65%),
+    color-mix(in srgb, var(--nt-group) 54%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--nt-text) 90%, transparent),
+    inset 1px 0 0 color-mix(in srgb, var(--nt-text) 55%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--nt-text) 30%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--nt-text) 22%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--nt-text) 18%, transparent),
+    0 6px 16px color-mix(in srgb, var(--nt-text) 14%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.round-action::before {
+    transform: var(--shell-transform, none);
+  }
+  button.round-action[data-look="glass"].tracking::before {
+    --glow: calc(50% + 38% * var(--pull-x, 0)) calc(50% + 38% * var(--pull-y, 0));
+  }
+}
 .matrix-frame.fade-start { --fade-left: 14px; }
 .matrix-frame.fade-end { --fade-right: 14px; }
 .matrix > .scroll {
@@ -693,18 +741,12 @@ strong {
   color: var(--nt-text);
   margin-bottom: 4px;
 }
-button.detail-back {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
+button.detail-back:not([data-look="glass"])::before {
   color: var(--nt-text);
   background: color-mix(in srgb, currentColor 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 8%, transparent);
 }
-button.detail-back:active {
+button.detail-back:not([data-look="glass"]):active::before {
   background: color-mix(in srgb, currentColor 16%, transparent);
 }
 .arrow {
@@ -904,7 +946,7 @@ button.detail-back:active {
     padding: 4px 6px;
     gap: 6px;
   }
-  .options button {
+  .options button:not(.add-habit) {
     padding: 0 8px;
     font-size: 0.9em;
   }
@@ -995,7 +1037,28 @@ button.detail-back:active {
 }
 .annual-nav { flex-wrap: nowrap; }
 .annual-nav button { min-width: 44px; min-height: 44px; }
-.annual-nav button[aria-haspopup] { font-weight: 600; }
+.annual-year {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  font-weight: 600;
+  border-radius: var(--nt-radius-small);
+  cursor: text;
+}
+.annual-year:focus-within {
+  background: color-mix(in srgb, var(--nt-primary) 10%, transparent);
+  outline: 1px solid var(--nt-primary);
+}
+.annual-year input {
+  width: 5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  padding: 0;
+  border: none;
+  outline: none;
+}
 @media (pointer: fine) {
   .annual-scroll, .annual-scroll .sq { cursor: grab; }
   .annual-scroll.panning, .annual-scroll.panning .sq { cursor: grabbing; }

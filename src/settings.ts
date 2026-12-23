@@ -1,6 +1,7 @@
 import { maintain, due, bytes, type Batch, type Schedule } from "./archive";
 import "./style.css";
-import { importHabits, exportHabits } from "./transfer";
+import { hostDialog } from "./journal";
+import "./transfer.css";
 import { groupCard as card, button, mark, statusName, tr } from "./ui";
 import { colorVar, daysLeft, live, read, restoreItem, soundKey, tidy, trashed } from "./store";
 
@@ -210,10 +211,13 @@ function draw() {
     trash.append(r);
   }
   const transfers = card(t.stats);
-  function transferRow(label: string, arrow: string, action: () => void) {
+  function transferRow(label: string, arrow: string, transfer: "import" | "export") {
     const control = el("nt-row");
     control.setAttribute("clickable", "");
-    control.addEventListener("click", action);
+    control.addEventListener("click", () => {
+      if (!hostDialog(label, { transfer }, draw))
+        void nt.ui.toast(tr("请升级 NextTodo 以使用原生弹窗", "Update NextTodo to use native dialogs"));
+    });
     control.setAttribute("aria-haspopup", "dialog");
     const content = el("span", "transfer-link", label);
     content.insertAdjacentHTML("afterbegin", `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
@@ -224,11 +228,15 @@ function draw() {
     return control;
   }
   transfers.append(
-    transferRow(tr("导入习惯", "Import habits"), "M7.5 9.5 12 14l4.5-4.5", () => importHabits(() => void read().then(draw))),
-    transferRow(tr("导出习惯", "Export habits"), "M7.5 7.5 12 3l4.5 4.5", exportHabits),
+    transferRow(tr("导入习惯", "Import habits"), "M7.5 9.5 12 14l4.5-4.5", "import"),
+    transferRow(tr("导出习惯", "Export habits"), "M7.5 7.5 12 3l4.5 4.5", "export"),
   );
   const stats = card();
-  stats.append(row(t.items, String(live().length)));
+  const countRow = el("nt-row");
+  const count = el("div", "habit-count");
+  count.append(el("span", "", t.items), el("span", "", String(live().length)));
+  countRow.append(count);
+  stats.append(countRow);
   const storage = card(tr("存储管理", "Storage"));
   const help = card(tr("标记说明", "Check-in symbols"));
   help.append(markGuide());

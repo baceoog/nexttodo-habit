@@ -1,4 +1,5 @@
 import { parse, range, today } from "./date";
+import { calendarYear, firstDay, firstYear } from "./month";
 import type { Log } from "./records";
 import { level } from "./intensity";
 import { weekday, type History } from "./schedule";
@@ -74,7 +75,7 @@ export function noteCard(log: Log, month: string, select: (date: string) => void
       const note = formattedText(log[date].note!);
       note.slot = "sub";
       row.append(note);
-      if (all) {
+      if (all && date >= firstDay) {
         const action = button(tr("编辑", "Edit"), () => edit(date));
         action.slot = "end";
         action.setAttribute("aria-label", tr("编辑备注 ", "Edit note ") + date);
@@ -162,32 +163,40 @@ export function insights(year: string, history: History, select: (date: string) 
   const next = button("›", () => show(String(Number(year) + 1)), "arrow");
   prev.setAttribute("aria-label", tr("上一年", "Previous year"));
   next.setAttribute("aria-label", tr("下一年", "Next year"));
-  const picker = button("", async () => {
-    const years = new Set(Array.from({ length: 10 }, (_, i) => String(Number(current) - i)));
-    years.add(year);
-    for (const date of history.heat.keys()) years.add(date.slice(0, 4));
-    const options = [...years].sort().reverse().map(value => ({ value, label: value + tr(" 年", "") }));
-    try {
-      const chosen = await nt.ui.choose(options, { at: picker, value: year });
-      if (chosen && nav.isConnected && chosen !== year) show(chosen);
-    } catch {
-      nt.ui.toast(tr("无法打开年份选择器", "Could not open the year picker"));
-    }
-  });
-  picker.setAttribute("aria-haspopup", "menu");
-  nav.append(prev, picker, next);
+  const label = el("label", "annual-year");
+  const input = el("input");
+  input.inputMode = "numeric";
+  input.enterKeyHint = "done";
+  input.maxLength = 4;
+  input.setAttribute("aria-label", tr("热力图年份", "Heatmap year"));
+  input.onfocus = () => input.select();
+  input.onkeydown = event => {
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+    event.preventDefault();
+    if (event.key === "Escape") input.value = year;
+    input.blur();
+  };
+  input.onblur = () => {
+    const value = calendarYear(input.value, year, current);
+    input.value = value;
+    if (value !== year && nav.isConnected) show(value);
+  };
+  label.append(input, tr("年", ""));
+  nav.append(prev, label, next);
+  box.append(nav);
   function show(value: string) {
     const left = box.querySelector(".annual-scroll")?.scrollLeft ?? 0;
     year = value;
     if (box.isConnected) changeYear(year);
-    picker.textContent = year + tr(" 年", "") + " ▾";
-    prev.disabled = year <= "1000";
+    input.value = year;
+    prev.disabled = year <= firstYear;
     next.disabled = year >= current;
     const [count, scroll, caption, action] = annualGrid(year, history, edit);
-    box.replaceChildren(nav, count, scroll, caption, action);
+    while (nav.nextSibling) nav.nextSibling.remove();
+    box.append(count, scroll, caption, action);
     scroll.scrollLeft = left;
   }
-  show(year);
+  show(calendarYear(year, current, current));
   const cards = [groupCard(tr("年度热力图", "Yearly heatmap"), box)];
   if (history.free) return cards;
   const runs = el("section", "insights");

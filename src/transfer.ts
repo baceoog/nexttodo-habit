@@ -1,23 +1,20 @@
-import { popup } from "./journal";
 import { backupZip, preview, readBackup, restore, snapshot, type Mode } from "./backup";
 import { today } from "./date";
+import { backLayer } from "./back";
 import { loopZip, readLoop, unique } from "./loop";
 import { insert, read, state, live } from "./store";
-import { button, el, tr } from "./ui";
+import { button, el, groupCard, tr } from "./ui";
 
 import "./transfer.css";
 
-function transferDialog(title: string) {
-  const dialog = popup(title);
-  dialog.classList.add("transfer");
-  const close = dialog.querySelector("button")!;
-  close.setAttribute("aria-label", close.textContent!);
-  close.textContent = "×";
+function transferDialog() {
+  const dialog = el("div", "journal transfer");
   const content = el("div", "transfer-content");
   const actions = el("div", "transfer-actions");
   const status = el("div", "note transfer-status");
   status.setAttribute("role", "status");
   dialog.append(content, actions);
+  document.body.append(dialog);
   return { dialog, content, actions, status };
 }
 
@@ -33,18 +30,8 @@ function previewList(count: number) {
   return details;
 }
 
-export function importHabits(refresh: () => void) {
-  const { dialog, content, actions, status } = transferDialog(tr("导入习惯", "Import habits"));
-  dialog.addEventListener("cancel", (e) => {
-    if (file.disabled) e.preventDefault();
-  });
-  dialog.addEventListener(
-    "click",
-    (e) => {
-      if (file.disabled && e.target === dialog) e.stopImmediatePropagation();
-    },
-    true,
-  );
+export function importHabits() {
+  const { dialog, content, actions, status } = transferDialog();
   const file = el("input");
   file.type = "file";
   file.accept = ".zip,application/zip";
@@ -55,10 +42,26 @@ export function importHabits(refresh: () => void) {
     "transfer-name",
     tr("习惯追踪备份或 Loop CSV ZIP", "Habit Tracker backup or Loop CSV ZIP"),
   );
-  const choose = button(tr("选择文件", "Choose ZIP"), () => file.click(), "pick-zip");
-  const picker = el("div", "transfer-picker");
-  picker.append(fileName, choose, file);
-  content.append(picker, status, list);
+  const choose = document.createElement("nt-button");
+  choose.textContent = tr("选择文件", "Choose ZIP");
+  choose.slot = "end";
+  choose.setAttribute("variant", "tonal");
+  choose.onclick = () => file.click();
+  const picker = groupCard();
+  const row = document.createElement("nt-row");
+  row.append(fileName, choose);
+  picker.append(row);
+  content.append(picker, file, status, list);
+  function lockImport() {
+    const busy = tr("正在导入，请勿关闭", "Importing, keep open");
+    const release = backLayer(busy, () => void nt.ui.toast(busy));
+    const controls = dialog.querySelectorAll("button,input,nt-button");
+    controls.forEach((c) => c.setAttribute("disabled", ""));
+    return () => {
+      release();
+      controls.forEach((c) => c.removeAttribute("disabled"));
+    };
+  }
   function finish(count: number) {
     const message = el("div", "transfer-success");
     const tick = el("span", "", "✓");
@@ -70,7 +73,7 @@ export function importHabits(refresh: () => void) {
     );
     message.setAttribute("role", "status");
     content.replaceChildren(message);
-    actions.replaceChildren(button(tr("完成", "Done"), () => dialog.close(), "primary"));
+    actions.replaceChildren(button(tr("完成", "Done"), () => nt.ui.close(), "primary"));
     actions.querySelector("button")!.focus();
   }
   file.onchange = async () => {
@@ -81,7 +84,7 @@ export function importHabits(refresh: () => void) {
     fileName.title = selected.name;
     fileName.textContent = selected.name;
     choose.textContent = tr("更换", "Change");
-    choose.disabled = true;
+    choose.toggleAttribute("disabled", true);
     status.textContent = tr("正在读取…", "Reading…");
     try {
       file.disabled = true;
@@ -133,9 +136,7 @@ export function importHabits(refresh: () => void) {
               ? tr("确认完整恢复", "Replace all habits")
               : tr("确认导入 " + changes.length + " 个习惯", "Import habits · " + changes.length),
             async () => {
-              file.disabled = true;
-              const controls = dialog.querySelectorAll("button,input");
-              controls.forEach((c) => c.setAttribute("disabled", ""));
+              const unlock = lockImport();
               try {
                 if (
                   mode === "replace" &&
@@ -147,7 +148,7 @@ export function importHabits(refresh: () => void) {
                   ))
                 )
                   return;
-                content.scrollTop = 0;
+                window.scrollTo(0, 0);
                 status.textContent = tr(
                   "正在恢复，请勿关闭或在其他设备编辑",
                   "Restoring. Keep open and avoid other edits.",
@@ -164,9 +165,7 @@ export function importHabits(refresh: () => void) {
                 actions.replaceChildren();
                 status.textContent = String(error);
               } finally {
-                controls.forEach((c) => c.removeAttribute("disabled"));
-                file.disabled = false;
-                refresh();
+                unlock();
               }
             },
             "primary",
@@ -201,8 +200,7 @@ export function importHabits(refresh: () => void) {
       const apply = button(
         tr("导入不重名习惯", "Import new habits"),
         async () => {
-          const controls = dialog.querySelectorAll("button,input");
-          controls.forEach((c) => c.setAttribute("disabled", ""));
+          const unlock = lockImport();
           let count = 0;
           try {
             await read();
@@ -215,8 +213,7 @@ export function importHabits(refresh: () => void) {
           } catch {
             status.textContent = tr("导入中断，重新选文件可续传。已写入 ", "Reselect file to resume. Saved ") + count;
           } finally {
-            controls.forEach((c) => c.removeAttribute("disabled"));
-            refresh();
+            unlock();
           }
         },
         "primary",
@@ -226,18 +223,15 @@ export function importHabits(refresh: () => void) {
       status.textContent = String(error);
     } finally {
       file.disabled = false;
-      choose.disabled = false;
+      choose.toggleAttribute("disabled", false);
       file.value = "";
     }
   };
-
-  dialog.showModal();
 }
 
 export function exportHabits() {
-  const { dialog, content, actions, status } = transferDialog(tr("导出习惯", "Export habits"));
+  const { content, actions, status } = transferDialog();
   content.append(status);
-  dialog.showModal();
   const canSave = typeof nt.files?.save === "function";
   const canShare = nt.context.can?.share && typeof nt.device?.share === "function";
   if (!canSave && !canShare) {
@@ -248,8 +242,12 @@ export function exportHabits() {
     return;
   }
   status.textContent = tr("ZIP 文件未加密，请妥善保管。", "Keep your unencrypted ZIP private.");
+  const formats = groupCard();
+  content.prepend(formats);
   for (const full of [true, false]) {
-    const choice = button(full ? tr("完整备份 ZIP", "Full backup ZIP") : "Loop CSV ZIP", async () => {
+    const choice = document.createElement("nt-row");
+    choice.setAttribute("clickable", "");
+    choice.onclick = async () => {
       content.replaceChildren(el("div", "note", tr("正在生成备份…", "Preparing backup…")));
       try {
         const habits = await snapshot();
@@ -266,7 +264,7 @@ export function exportHabits() {
           try {
             if (share) await nt.device.share({ files: [blob] });
             else await nt.files.save(blob, name);
-            dialog.close();
+            await nt.ui.close();
           } catch {
             status.textContent = share
               ? tr("未能分享，请重试或保存 ZIP。", "Sharing failed. Retry or save the ZIP.")
@@ -282,18 +280,16 @@ export function exportHabits() {
         content.replaceChildren(status);
         status.textContent = String(error);
       }
-    });
-    choice.className = "transfer-format";
-    const title = el("b", "", choice.textContent!);
+    };
     const hint = full
       ? tr(
           "含计划、打卡、备注和归档，不含最近删除。",
           "Includes schedules, entries, notes and archives. Excludes trash.",
         )
       : tr("跨应用迁移时，部分计划规则会丢失。", "For migration. Some schedules cannot be preserved.");
-    const arrow = el("span", "", "›");
-    arrow.setAttribute("aria-hidden", "true");
-    choice.replaceChildren(title, el("span", "note", hint), arrow);
-    content.insertBefore(choice, status);
+    const subtitle = el("span", "", hint);
+    subtitle.slot = "sub";
+    choice.append(full ? tr("完整备份 ZIP", "Full backup ZIP") : "Loop CSV ZIP", subtitle);
+    formats.append(choice);
   }
 }

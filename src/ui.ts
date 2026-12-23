@@ -74,13 +74,113 @@ export function button(label: string, action: () => unknown, cls = "") {
   b.onclick = action;
   return b;
 }
+function shellSpring(button: HTMLElement) {
+  // Spring the two offsets and symmetric strain matrix, avoiding angle jumps on reversal.
+  const position = new Float64Array(5);
+  const velocity = position.slice();
+  const target = position.slice();
+  let frame = 0, last = 0, held = false;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function tick(now: number) {
+    frame = 0;
+    const omega = held ? 47 : 24;
+    const damping = held ? .83 : .57;
+    let dt = Math.min(.05, (now - last) / 1000);
+    last = now;
+    while (dt > 0) {
+      const step = Math.min(dt, 1 / 240);
+      for (let i = 0; i < position.length; i++) {
+        const force = omega * omega * (target[i] - position[i]);
+        velocity[i] += step * (force - 2 * damping * omega * velocity[i]);
+        position[i] += step * velocity[i];
+      }
+      dt -= step;
+    }
+    const moving = position.some((v, i) => Math.abs(v - target[i]) > .0001 || Math.abs(velocity[i]) > .001);
+    if (!button.isConnected || reduced.matches || !moving) {
+      velocity.fill(0);
+      position.set(target);
+      if (!held || !button.isConnected || reduced.matches) {
+        position.fill(0);
+        button.style.removeProperty("--shell-transform");
+        return;
+      }
+    } else frame = requestAnimationFrame(tick);
+    const [x, y, a, b, shear] = position;
+    const offset = 2 / Math.max(1, Math.hypot(x, y));
+    button.style.setProperty("--shell-transform",
+      `matrix(${1 + a},${shear},${shear},${1 + b},${x * offset},${y * offset})`);
+  }
+
+  return (pressed: boolean, dx = 0, dy = 0) => {
+    if (reduced.matches && !frame && !held) return;
+    held = pressed;
+    const distance = Math.hypot(dx, dy);
+    const u = distance ? dx / distance : 1, v = distance ? dy / distance : 0;
+    const t = Math.tanh(distance / 30);
+    if (held) {
+      target.set([t * u, t * v, -.03 + t * (.25 * u * u - .06 * v * v),
+        -.03 + t * (.25 * v * v - .06 * u * u), t * .31 * u * v]);
+      button.style.setProperty("--pull-x", String(target[0]));
+      button.style.setProperty("--pull-y", String(target[1]));
+    } else {
+      target.fill(0);
+      button.style.removeProperty("--pull-x");
+      button.style.removeProperty("--pull-y");
+    }
+    if (!frame) {
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  };
+}
+
+export function roundButton(label: string, action: () => void, cls: string) {
+  let pointer: number | undefined;
+  let startX = 0, startY = 0, dragged = false;
+  const b = el("button", cls + " round-action");
+  const spring = shellSpring(b);
+  b.type = "button";
+  b.dataset.look = nt.context.theme?.controls ?? nt.context.theme?.base ?? "default";
+  b.setAttribute("aria-label", label);
+  b.title = label;
+  b.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    dragged = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    pointer = e.pointerId;
+    b.setPointerCapture(pointer);
+    b.classList.add("tracking");
+    spring(true);
+  };
+  b.onpointermove = e => {
+    if (e.pointerId !== pointer) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.hypot(dx, dy) > 8) dragged = true;
+    spring(true, dx, dy);
+  };
+  function release(e: PointerEvent) {
+    if (e.pointerId !== pointer) return;
+    pointer = undefined;
+    b.classList.remove("tracking");
+    spring(false);
+  }
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = release;
+  // Pointer capture can deliver a click even when the drag ends outside the button.
+  b.onclick = e => {
+    if (!dragged || e.detail === 0) action();
+  };
+  return b;
+}
+
 export function backButton(label: string, action: () => void) {
-  const back = button("", action, "detail-back");
+  const back = roundButton(label, action, "detail-back");
   back.innerHTML = `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
       <path d="M15.5 5 8.5 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>`;
-  back.setAttribute("aria-label", label);
-  back.title = label;
   return back;
 }
 

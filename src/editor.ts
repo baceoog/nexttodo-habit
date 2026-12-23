@@ -1,6 +1,7 @@
 import { backLayer, guardChanges } from "./back";
 import { descriptionChanges, effective, freeIcons, habitDescription, homeStats, type HomeStat } from "./records";
 import { eventIcon, eventFeedback, iconLabel } from "./event-icon";
+import { firstDay } from "./month";
 import { today } from "./date";
 import { revise, type Plan } from "./schedule";
 import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
@@ -71,13 +72,13 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       : Array.from(value);
     const units = characters.reduce((sum, c) => sum + (/^[\x20-\x7e]$/.test(c) ? 1 : 2), 0);
     const unchanged = item && name.value === initialName;
-    const invalid = units > 16 && !unchanged;
-    counter.textContent = units === characters.length * 2 && (units || zh())
-      ? units / 2 + "/8" : units + "/16";
+    const limit = 32;
+    const invalid = units > limit && !unchanged;
+    counter.textContent = units + "/" + limit;
     hint.textContent = invalid
-      ? tr("最多 8 个汉字或 16 个英文字符，混排时每个汉字算 2 个字符。", "Use up to 16 characters. Each Chinese character counts as two.")
-      : units > 16
-        ? tr("原名称可保留，改名时限 8 个汉字或 16 个英文字符。", "You can keep this name. The limit applies when renaming.")
+      ? tr("最多 16 个汉字或 32 个英文字符。汉字占 2 格，英文字母和数字各占 1 格。", "Use up to 32 characters. Each Chinese character counts as two.")
+      : units > limit
+        ? tr("原名称可保留，改名时限 16 个汉字或 32 个英文字符。", "You can keep this name. The 32-character limit applies when renaming.")
         : units > 10 ? tr("较长名称在首页可能显示不全。", "Long names may be shortened on the overview.") : "";
     hint.hidden = !hint.textContent;
     hint.classList.toggle("error", invalid);
@@ -265,7 +266,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     const date = await nt.ui.pickDate();
     if (date && date <= today()) {
       automatic = false;
-      start.textContent = from = date;
+      start.textContent = from = date < firstDay ? firstDay : date;
     }
   });
   const starts = el("div", "options");

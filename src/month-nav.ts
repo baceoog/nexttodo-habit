@@ -1,9 +1,8 @@
 import { today } from "./date";
-import { addMonths, monthLabel } from "./month";
+import { addMonths, firstDay, firstMonth, monthLabel } from "./month";
 import { button, el, tr, zh } from "./ui";
 
 export function monthNav(month: string, jump: (month: string, date?: string) => void, through = today()) {
-  const first = "1000-01";
   const last = through.slice(0, 7);
   const nav = el("div", "bar");
   const title = button(monthLabel(month, zh()), pick);
@@ -16,7 +15,7 @@ export function monthNav(month: string, jump: (month: string, date?: string) => 
     return b;
   }
   nav.append(
-    arrow(-1, tr("上个月", "Previous month"), month <= first, () => jump(addMonths(month, -1))),
+    arrow(-1, tr("上个月", "Previous month"), month <= firstMonth, () => jump(addMonths(month, -1))),
     title,
     arrow(1, tr("下个月", "Next month"), month >= last, () => jump(addMonths(month, 1))),
   );
@@ -25,6 +24,10 @@ export function monthNav(month: string, jump: (month: string, date?: string) => 
     try {
       const d = await nt.ui.pickDate();
       if (!d || !nav.isConnected) return;
+      if (d < firstDay) {
+        nt.ui.toast(tr("最早可查看 ", "Earliest available date: ") + firstDay);
+        return;
+      }
       if (d > through) {
         nt.ui.toast(tr("最晚可查看 ", "Latest available date: ") + through);
         return;

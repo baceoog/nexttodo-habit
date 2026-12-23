@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMonths, daysIn, editorDays, monthDays, monthOf, monthStats, monthWeeks } from "../src/month.ts";
+import { addMonths, calendarYear, daysIn, editorDays, monthDays, monthOf, monthStats, monthWeeks } from "../src/month.ts";
+
+test("manual year entry clamps complete years and cancels incomplete input", () => {
+  const enter = (value: string) => calendarYear(value, "2020", "2026");
+  assert.equal(enter("2015"), "2016");
+  assert.equal(enter("2016"), "2016");
+  assert.equal(enter("2023"), "2023");
+  assert.equal(enter("2030"), "2026");
+  for (const value of ["", "201", "abcd", "20155"]) assert.equal(enter(value), "2020");
+});
 
 const set = (...d: string[]) => new Set(d);
 

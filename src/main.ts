@@ -9,13 +9,14 @@ import { editor } from "./editor";
 import { inksFor } from "./ink";
 import { level } from "./intensity";
 import { monthNav } from "./month-nav";
-import { addMonths, editorDays, monthWeeks } from "./month";
+import { addMonths, firstDay, firstMonth, editorDays, monthWeeks } from "./month";
 import { shift, summary, weekday, type History, type Status } from "./schedule";
 import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
 import { effective, eventStats, habitDescription } from "./records";
 import { hosted, hostDialog, journal, popup } from "./journal";
+import { importHabits, exportHabits } from "./transfer";
 import { checkinGoals, insights, milestones, noteCard } from "./insights";
-import { backButton, button, groupCard, describe, el, formattedText, mark, mousePan, statusName, tr, week } from "./ui";
+import { backButton, button, groupCard, describe, el, formattedText, mark, mousePan, roundButton, statusName, tr, week } from "./ui";
 
 const root = document.querySelector("main")!;
 // Some mobile WebViews defer :active until the tap has already ended.
@@ -80,6 +81,17 @@ function leaveDetail() {
     active = "";
     draw();
   });
+}
+
+function habitAction(item?: Item) {
+  const label = item ? tr("编辑习惯", "Edit habit") : tr("新建习惯", "New habit");
+  const action = roundButton(label, () => edit(item), item ? "edit-habit" : "add-habit");
+  const icon = document.createElement("nt-icon");
+  icon.setAttribute("name", item ? "pencil" : "plus");
+  icon.setAttribute("size", "22");
+  icon.setAttribute("aria-hidden", "true");
+  action.append(icon);
+  return action;
 }
 
 function edit(item?: Item) {
@@ -235,11 +247,7 @@ function overview() {
       }),
     );
   }
-  const add = button("", () => edit(), "add-habit");
-  add.dataset.look = nt.context.theme?.controls ?? nt.context.theme?.base ?? "default";
-  add.title = tr("新建习惯", "New habit");
-  add.setAttribute("aria-label", add.title);
-  add.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>';
+  const add = habitAction();
   tools.append(add);
   bar.append(status, tools);
   root.append(bar);
@@ -286,6 +294,7 @@ function overview() {
     if (start < earliest) earliest = start;
     for (const d of Object.keys(log)) if (d < earliest) earliest = d;
   }
+  if (earliest < firstDay) earliest = firstDay;
   const limit = 1 + (Date.parse(now) - Date.parse(earliest)) / 86400000;
   let loaded = batch;
   let first = 0;
@@ -628,7 +637,7 @@ function editCalendar(item: Item, period = month, selected = picked) {
       if (!date.startsWith(period)) {
         const target = date.slice(0, 7);
         const neighbor = button(String(Number(date.slice(8))), () => render(target, date), "round-date neighbor");
-        neighbor.disabled = target < "1000-01" || target > last;
+        neighbor.disabled = target < firstMonth || target > last;
         neighbor.setAttribute("aria-label", tr("跳转至 ", "Go to ") + date);
         grid.append(neighbor);
         continue;
@@ -692,13 +701,13 @@ function editCalendar(item: Item, period = month, selected = picked) {
       if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       suppress = true;
       const next = addMonths(visible, dx < 0 ? 1 : -1);
-      if (next >= "1000-01" && next <= today().slice(0, 7)) render(next);
+      if (next >= firstMonth && next <= today().slice(0, 7)) render(next);
     };
   };
   body.addEventListener("click", e => {
     if (suppress && e.detail) e.stopPropagation();
   }, true);
-  render(period > today().slice(0, 7) ? today().slice(0, 7) : period, selected);
+  render(period < firstMonth ? firstMonth : period > today().slice(0, 7) ? today().slice(0, 7) : period, selected);
   if (hosted) {
     dialog.classList.add("host-content");
     dialog.querySelector(".journal-head")!.remove();
@@ -731,12 +740,7 @@ function detail(item: Item) {
   const name = el("strong", "", item.name);
   name.prepend(el("i", "dot"));
   label.append(name, el("div", "note", [describe(plan), progress(h)].filter(Boolean).join(" · ")));
-  const pencil = button("", () => edit(item), "edit-habit");
-  pencil.title = tr("编辑习惯", "Edit habit");
-  pencil.setAttribute("aria-label", pencil.title);
-  pencil.dataset.look = nt.context.theme?.controls ?? nt.context.theme?.base ?? "default";
-  pencil.innerHTML = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>';
-  top.append(label, pencil);
+  top.append(label, habitAction(item));
   const metrics = el("div", "metrics");
   const weeks = plan.type === "weekly";
   const events = h.free ? eventStats(log, month) : undefined;
@@ -838,6 +842,10 @@ function detail(item: Item) {
     content.append(groupCard(tr("习惯描述", "Description"), description));
   }
   function selectDate(date: string) {
+    if (date < firstDay) {
+      nt.ui.toast(tr("最早可查看 2016 年 1 月", "Earliest available month: January 2016"));
+      return;
+    }
     heatYear = undefined;
     month = date.slice(0, 7);
     picked = date;
@@ -880,9 +888,11 @@ async function load() {
   if (refreshOverview) refreshOverview();
   else draw();
 }
-async function showCheckin() {
+async function showHostedDialog() {
   root.hidden = true;
   const args = nt.context.args as Record<string, string>;
+  if (args?.transfer === "import") return importHabits();
+  if (args?.transfer === "export") return exportHabits();
   await read();
   const item = live().find(i => i.id === args?.item);
   if (!item) return nt.ui.close();
@@ -916,5 +926,5 @@ function startPage() {
   void load().then(() => maintain());
 }
 
-if (hosted) void showCheckin().catch(() => nt.ui.toast(tr("加载失败", "Loading failed")));
+if (hosted) void showHostedDialog().catch(() => nt.ui.toast(tr("加载失败", "Loading failed")));
 else startPage();

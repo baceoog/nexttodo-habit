@@ -1,6 +1,15 @@
 import { day, parse, plus, today } from "./date.ts";
 import { level, scoresFor } from "./intensity.ts";
 
+export const firstYear = "2016";
+export const firstMonth = firstYear + "-01";
+export const firstDay = firstMonth + "-01";
+
+export function calendarYear(value: string, previous: string, current: string) {
+  if (!/^\d{4}$/.test(value)) return previous;
+  return value < firstYear ? firstYear : value > current ? current : value;
+}
+
 /** One month of a calendar: `YYYY-MM`, Monday first. */
 export const monthOf = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
