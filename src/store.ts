@@ -1,6 +1,6 @@
 import { decode, revision, type Edit, type Batch } from "./archive.ts";
 import { type Rule } from "./schedule.ts";
-import { achieved, unpack, history, type Log, type Item, type Entry } from "./records.ts";
+import { achieved, unpack, history, validStep, type Log, type Item, type Entry } from "./records.ts";
 export type { Item } from "./records.ts";
 export const PALETTE = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 export const colorVar = (c: string) => (c.startsWith("#") ? c : "var(--nt-" + c + ")");
@@ -11,7 +11,7 @@ export const live = () => state.items.filter((i) => !i.deletedAt);
 export const trashed = () => state.items.filter((i) => i.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!);
 export const doneOf = (id: string) => state.checks.get(id) ?? new Set<string>();
 export const logOf = (id: string) => state.logs.get(id) ?? {};
-export const historyFor = (item: Item) => history(item, logOf(item.id));
+export const historyFor = (item: Item, date?: string) => history(item, logOf(item.id), date);
 const itemKey = (id: string) => "item:" + id;
 let sequence = 0;
 export const cleared = new Set<string>();
@@ -22,9 +22,11 @@ function index(item: Item, log: Log) {
   state.logs.set(item.id, log);
   state.checks.set(item.id, new Set(Object.keys(log).filter((d) => achieved(item, log[d], d))));
 }
-export async function read() {
+export async function read(onlyIds?: readonly string[]) {
   const request = ++sequence;
-  const all = await nt.storage.keys();
+  const storedKeys = await nt.storage.keys();
+  // The widget background has its own store. Don't unpack unrelated habits on every refresh.
+  const all = onlyIds ? storedKeys.filter(key => onlyIds.includes(key.split(":", 2)[1])) : storedKeys;
   const items: Item[] = [];
   const logs = new Map<string, Log>();
   for (const key of all)
@@ -101,6 +103,7 @@ export async function read() {
 }
 type Pending = { item: Item; date: string; entry: Entry; saved?: Entry; task: Promise<void> };
 const pending = new Map<string, Pending>();
+export const afterWrite = new Set<(id: string) => void>();
 function put(log: Log, date: string, entry?: Entry) {
   if (entry && Object.keys(entry).length) log[date] = entry;
   else delete log[date];
@@ -120,6 +123,7 @@ export function record(item: Item, d: string, entry: Entry, parents = observed(i
   const job: Pending = { item, date: d, entry, saved: old, task: Promise.resolve() };
   pending.set(key, job);
   job.task = flush().then(() => {
+    for (const notify of afterWrite) notify(item.id);
     // One sound for the final persisted state, even if several taps shared this write.
     if ((!old || !achieved(item, old, d)) && doneOf(item.id).has(d)) {
       void playDone();
@@ -170,6 +174,15 @@ async function playDone() {
   } catch {
     // Optional feedback must never turn a successful save into an error.
   }
+}
+export async function increment(item: Item, date: string) {
+  const step = item.goal?.step;
+  const entry = logOf(item.id)[date];
+  if (!step || !validStep(step) || entry?.flag === "skip" || conflicts.has("d:" + item.id + ":" + date)) throw Error("Cannot increment");
+  // Match the editor's precision without accumulating floating point errors.
+  const units = Math.round((entry?.value ?? 0) * 1000) + Math.round(step * 1000);
+  if (!Number.isSafeInteger(units)) throw Error("Invalid total");
+  return record(item, date, { value: units / 1000, ...(entry?.note ? { note: entry.note } : {}) });
 }
 export function toggle(id: string, date: string) {
   const item = state.items.find((i) => i.id === id)!;
@@ -225,6 +238,7 @@ export async function updateItem(item: Item, change: Partial<Omit<Item, "id" | "
   await insert({ ...item, ...change });
   Object.assign(item, change);
   index(item, logOf(item.id));
+  for (const notify of afterWrite) notify(item.id);
 }
 export const removeItem = (i: Item) => updateItem(i, { deletedAt: Date.now() });
 export const restoreItem = (i: Item) => updateItem(i, { deletedAt: undefined });

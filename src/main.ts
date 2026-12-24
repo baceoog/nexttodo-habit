@@ -1,4 +1,5 @@
 import { eventIcon, eventFeedback } from "./event-icon";
+import { watchCardEdits } from "./widget";
 import tideSvg from "../icon.svg?raw";
 import { backLayer } from "./back";
 import { sortable } from "./sort";
@@ -11,7 +12,7 @@ import { level } from "./intensity";
 import { monthNav } from "./month-nav";
 import { addMonths, firstDay, firstMonth, editorDays, monthWeeks } from "./month";
 import { shift, summary, weekday, type History, type Status } from "./schedule";
-import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
+import { conflicts, colorVar, doneOf, live, read, toggle, increment, type Item, historyFor, logOf, updateItem } from "./store";
 import { effective, eventStats, habitDescription } from "./records";
 import { hosted, hostDialog, journal, popup } from "./journal";
 import { importHabits, exportHabits } from "./transfer";
@@ -19,6 +20,7 @@ import { checkinGoals, insights, milestones, noteCard } from "./insights";
 import { backButton, button, groupCard, describe, el, formattedText, mark, mousePan, roundButton, statusName, tr, week } from "./ui";
 
 const root = document.querySelector("main")!;
+watchCardEdits();
 // Some mobile WebViews defer :active until the tap has already ended.
 let pressedCell: HTMLButtonElement | undefined;
 function clearPress() {
@@ -139,32 +141,63 @@ function animateCheck(b: HTMLButtonElement, before: HTMLButtonElement, date: str
 }
 
 function check(item: Item, d: string) {
-  const saving = toggle(item.id, d);
+  const saving = item.goal?.step ? increment(item, d) : toggle(item.id, d);
   redrawCheck(item, d);
   saving.catch(() => {
     nt.ui.toast(tr("保存失败，请稍后重试", "Save failed. Try again later."));
     redrawCheck(item);
   });
 }
-function cell(item: Item, d: string, s: Status, editDay?: (date: string) => void) {
+function cell(item: Item, d: string, s: Status, mode: "home" | "month" | ((date: string) => void)) {
   const entry = logOf(item.id)[d];
+  const editDay = typeof mode === "function" ? mode : undefined;
   const conflict = conflicts.has(`d:${item.id}:${d}`);
   const open = () => editDay ? editDay(d) : journal(item, d, () => redrawCheck(item, d));
+  const quick = mode === "home" && !!item.goal?.step && !archived && s !== "skip" && s !== "inactive" && !conflict;
   const b = button(
     "",
-    () => (conflict || editDay || item.goal || entry?.note || s === "skip" || s === "inactive" ? open() : check(item, d)),
+    () => (conflict || editDay || (!quick && (item.goal || entry?.note)) || s === "skip" || s === "inactive" ? open() : check(item, d)),
     s,
   );
   b.dataset.date = d;
   b.disabled = s === "future";
+  let held = false;
+  const holdToEdit = quick || mode === "month";
+  if (holdToEdit && !b.disabled) {
+    let timer = 0;
+    const stop = () => clearTimeout(timer);
+    b.onpointerdown = e => {
+      if (!e.isPrimary) return;
+      held = false;
+      if (e.button !== 0) return;
+      timer = window.setTimeout(() => {
+        if (b.isConnected && !held && !document.querySelector("dialog[open]")) {
+          held = true;
+          open();
+        }
+      }, 500);
+      b.onpointermove = move => {
+        if (Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY) > 8) stop();
+      };
+    };
+    b.onpointerup = b.onpointercancel = b.onpointerleave = stop;
+    b.addEventListener("contextmenu", stop, true);
+    b.addEventListener("click", e => {
+      if (held && e.detail) e.stopImmediatePropagation();
+    }, true);
+  }
   b.oncontextmenu = (event) => {
     event.preventDefault();
-    if (!b.disabled) open();
+    if (!b.disabled && !held) {
+      held = holdToEdit;
+      open();
+    }
   };
   b.title = [
     item.name,
     d,
     statusName(s),
+    quick && tr("轻点累加，长按修改", "Tap to add, hold to edit"),
     conflict && tr("有不同版本，点击选择", "Conflicting edits"),
     entry?.value === undefined ? "" : entry.value + " " + item.goal?.unit,
     entry?.note,
@@ -172,6 +205,7 @@ function cell(item: Item, d: string, s: Status, editDay?: (date: string) => void
     .filter(Boolean)
     .join(" · ");
   if (conflict || entry?.note) b.classList.add("annotated");
+  if (quick) b.classList.add("quick-count");
   b.setAttribute("aria-label", b.title);
   b.setAttribute("aria-pressed", String(s === "done" || s === "extra"));
   if (d === today()) b.classList.add("today");
@@ -383,8 +417,11 @@ function overview() {
           stat = prefix[key] + totals[key] + (unit ? " " + unit : "");
         }
       }
-      const text = paused ? tr("暂停中", "Paused") : h.nextDue ? progress(h) :
-        [stat, progress(h), item.group].filter(Boolean).join(" · ");
+      const goal = item.goal;
+      const count = goal?.step && !h.free && !["inactive", "skip"].includes(h.status(now))
+        ? (logOf(item.id)[now]?.value ?? 0) + (goal.max ? " / ≤" : " / ") + goal.target + goal.unit : "";
+      const text = paused ? tr("暂停中", "Paused") : count || (h.nextDue ? progress(h) :
+        [stat, progress(h), item.group].filter(Boolean).join(" · "));
       subtitle.classList.toggle("empty-month", !paused && empty);
       if (subtitle.textContent !== text) {
         subtitle.textContent = text;
@@ -417,10 +454,11 @@ function overview() {
         const entry = log[d];
         const key = JSON.stringify([s, entry?.value, entry?.note, conflicts.has("d:" + item.id + ":" + d)]);
         if (old?.key === key) continue;
-        const b = cell(item, d, s);
+        const b = cell(item, d, s, "home");
         b.dataset.habit = item.id;
         b.style.setProperty("--c", color);
         if (entry?.value !== undefined) b.append(el("small", "amount", String(entry.value)));
+        else if (b.classList.contains("quick-count") && d === now) b.append(el("span", "", "+"));
         else b.append(mark(s));
         cells.set(d, { button: b, key });
         if (!old) position(b, first + i, index + 1);
@@ -589,23 +627,8 @@ function calendar(item: Item, h: History, period: string, selected?: string) {
       continue;
     }
     const s = h.status(d);
-    const b = cell(item, d, s);
+    const b = cell(item, d, s, "month");
     b.textContent = String(Number(d.slice(8)));
-    // Some mobile WebViews never send contextmenu for a long press.
-    let hold = 0;
-    const stop = () => clearTimeout(hold);
-    b.onpointerdown = e => {
-      if (!e.isPrimary || e.button !== 0 || b.disabled) return;
-      hold = window.setTimeout(() => {
-        if (b.isConnected && !document.querySelector("dialog[open]"))
-          b.dispatchEvent(new MouseEvent("contextmenu", { cancelable: true }));
-      }, 500);
-      b.onpointermove = move => {
-        if (Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY) > 10) stop();
-      };
-    };
-    b.onpointerup = b.onpointercancel = b.onpointerleave = stop;
-    b.addEventListener("contextmenu", stop, true);
     b.classList.add("day");
     if (d === selected) b.classList.add("picked");
     if (s === "done" || s === "extra") {

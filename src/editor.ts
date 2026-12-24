@@ -1,5 +1,5 @@
 import { backLayer, guardChanges } from "./back";
-import { descriptionChanges, effective, freeIcons, habitDescription, homeStats, type HomeStat } from "./records";
+import { descriptionChanges, effective, freeIcons, habitDescription, homeStats, validStep, type HomeStat } from "./records";
 import { eventIcon, eventFeedback, iconLabel } from "./event-icon";
 import { firstDay } from "./month";
 import { today } from "./date";
@@ -145,7 +145,18 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     tr("不超过目标（默认至少）", "At most (default at least)"), item?.goal?.max ?? false,
   );
   const goalBox = el("div", "form");
-  goalBox.append(target, unit, condition);
+  const { control: quick, row: quickRow } = switchControl(tr("快捷计数", "Quick count"), !!item?.goal?.step);
+  const step = el("input");
+  step.type = "number";
+  step.min = step.step = "0.001";
+  step.value = String(item?.goal?.step ?? 1);
+  const stepBox = el("div", "form");
+  const stepLabel = el("label", "switch-row", tr("每次增加", "Add per tap"));
+  stepLabel.append(step);
+  stepBox.append(stepLabel, el("small", "note", tr("首页轻点累加，长按修改。达标后仍可累加。", "Tap to add on Home, hold to edit. You can keep adding after reaching the goal.")));
+  stepBox.hidden = !quick.checked;
+  quick.onchange = () => (stepBox.hidden = !quick.checked);
+  goalBox.append(target, unit, condition, quickRow, stepBox);
   goalBox.hidden = !numeric.checked;
   numeric.onchange = () => (goalBox.hidden = !numeric.checked);
   section(tr("记录方式", "Tracking")).append(mode, goalBox);
@@ -307,12 +318,18 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
               : { type };
       if (numeric.checked && type !== "free" && (!target.validity.valid || !Number.isFinite(target.valueAsNumber)))
         return (error.textContent = tr("请输入有效目标", "Invalid target"));
+      if (numeric.checked && quick.checked && !validStep(step.valueAsNumber))
+        return (error.textContent = tr("每次增加须大于 0，最多三位小数", "Enter a positive increment with up to three decimal places"));
       const opts = {
         ...descriptionChanges(item, description.value),
         group: group.value.trim(),
         ...(type === "free" ? { homeStat, freeIcon } : {}),
         automatic,
-        goal: numeric.checked ? { max: max.checked, unit: unit.value.trim(), target: type === "free" ? (item?.goal?.target ?? 1) : target.valueAsNumber } : undefined,
+        goal: numeric.checked ? {
+          max: max.checked, unit: unit.value.trim(),
+          target: type === "free" ? (item?.goal?.target ?? 1) : target.valueAsNumber,
+          ...(quick.checked ? { step: step.valueAsNumber } : {}),
+        } : undefined,
       };
       if (previous?.type === "weekly" && plan.type === "weekly" && previous.period) plan.period = previous.period;
       save.disabled = true;
@@ -371,7 +388,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const values = () => JSON.stringify([
     homeStat, freeIcon,
     name.value, description.value, group.value, numeric.checked, color, type,
-    numeric.checked && [unit.value, target.value, max.checked],
+    numeric.checked && [unit.value, target.value, max.checked, quick.checked, quick.checked && step.value],
     type === "weekdays" && [...days].sort(),
     (type === "weekly" || type === "interval") && number.value,
     type === "interval" && rolling.checked, automatic, !automatic && from,

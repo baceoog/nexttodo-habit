@@ -6,6 +6,12 @@
 
 Track habits in [NextTodo](https://github.com/JunieXD/NextTodo). Each row is a habit and each column is a day. Read daily, run three times a week or water your plants every ten days.
 
+### Quick count and widgets
+
+Enable **Numeric habit** and **Quick count**. For eight cups of water a day, set the target to 8 and the increment to 1. Tap a date on the home grid to add a cup, even after reaching the goal. Hold or right-click to correct the total. Full backups preserve increments. Loop CSV does not.
+
+Select individual habits or all habits in **Widget · Today's habits**, then choose the card in NextTodo's plugin widgets. Selected names and progress sync to the card. Deselect all to remove it. The total covers all pages. Use the arrows (API 1.7) to browse one to seven habits per page depending on height. Each day starts on page one. On Android and Windows with API 1.7, tap to check or undo a regular habit, or use + to count. On older hosts, open the plugin to edit.
+
 <!-- github -->
 ![Desktop habit grid with daily check-ins](docs/desktop-en.png)
 
@@ -75,7 +81,7 @@ Tap the gear to manage backups, check storage usage and review check-in symbols.
 
 Use the system back gesture, Back button or desktop breadcrumbs on supported versions of NextTodo. Leaving an edited habit or note prompts you before discarding unsaved changes.
 
-Choose **Export habits**, select a full backup or Loop CSV and tap **Save ZIP**. On supported devices, choose **Share backup** to select a recipient in the system share sheet. This version requires NextTodo plugin API 1.2 or later. Full backups include archived habits, schedules, entries and notes, excluding trash and app settings. Keep the unencrypted ZIP private. Loop CSV cannot represent every schedule.
+Choose **Export habits**, select a full backup or Loop CSV and tap **Save ZIP**. On supported devices, choose **Share backup** to select a recipient in the system share sheet. This version requires NextTodo plugin API 1.6 or later. Full backups include archived habits, schedules, entries and notes, excluding trash and app settings. Keep the unencrypted ZIP private. Loop CSV cannot represent every schedule.
 
 **Import habits** detects both ZIP formats and skips duplicate names by default. Full backups also support merging missing dates for unique matches with the same name and unit, or replacing all habits after confirmation. Originals stay in trash for seven days. Sync all devices and back up first. Keep the page open and avoid concurrent edits during restore.
 

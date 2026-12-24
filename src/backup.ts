@@ -2,7 +2,7 @@ import { strToU8, unzipSync, zipSync } from "fflate";
 import { bytes, digest, revision } from "./archive.ts";
 import { today } from "./date.ts";
 import { canonical } from "./loop.ts";
-import { freeIcons, homeStats, pack, unpack, validDate, type Archive, type Item, type Log } from "./records.ts";
+import { freeIcons, homeStats, pack, unpack, validDate, validStep, type Archive, type Item, type Log } from "./records.ts";
 import { cleared, conflicts, live, logOf, read, state } from "./store.ts";
 
 type Habit = { item: Omit<Item, "id" | "base">; source: Archive; log: Log; cleared: string[] };
@@ -62,7 +62,7 @@ function validate(habits: Habit[]) {
         obj(i.goal) &&
           typeof i.goal.unit === "string" &&
           typeof i.goal.max === "boolean" &&
-          Number.isFinite(i.goal.target),
+          (i.goal.step === undefined || validStep(i.goal.step)) && Number.isFinite(i.goal.target),
       );
     if (i.pauses !== undefined)
       check(

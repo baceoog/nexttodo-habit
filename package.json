@@ -11,7 +11,7 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "devDependencies": {
-    "@nexttodo/plugin": "^1.5.0",
+    "@nexttodo/plugin": "^1.7.0",
     "typescript": "^6.0.3",
     "vite": "^8.3.5"
   },

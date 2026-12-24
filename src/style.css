@@ -584,6 +584,9 @@ strong {
 .matrix .pending {
   color: var(--nt-outline);
 }
+.matrix .quick-count.today { font-size: 20px; }
+.matrix .quick-count .amount { color: var(--nt-text-variant); font-size: 13px; }
+.matrix .quick-count:is(.done, .extra) .amount { color: inherit; font-weight: 700; }
 .missed svg {
   opacity: 0.6;
 }

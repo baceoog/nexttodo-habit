@@ -1,10 +1,12 @@
 import { journal } from "./journal";
+import { watchCardEdits } from "./widget";
 import "./panel.css";
 import { button, tr } from "./ui";
 import { drawAtMidnight, today } from "./date";
-import { conflicts, colorVar, historyFor, live, read, toggle } from "./store";
+import { conflicts, colorVar, historyFor, live, read, toggle, increment, logOf } from "./store";
 
 const box = document.querySelector<HTMLElement>("#panel")!;
+watchCardEdits();
 const failed = () => (nt.context.language === "en" ? "Couldn't save" : "保存失败");
 
 /** The home panel only shows pending habits. Undo from the matrix. */
@@ -24,9 +26,10 @@ function draw() {
         const dot = document.createElement("span");
         dot.className = "dot";
         b.append(dot, item.name);
+        if (item.goal?.step) b.append(" · " + (logOf(item.id)[now]?.value ?? 0) + "/" + item.goal.target + item.goal.unit);
         b.addEventListener("click", () => {
-          if (item.goal || conflicts.has(`d:${item.id}:${now}`)) return journal(item, now, draw);
-          const p = toggle(item.id, now);
+          if ((item.goal && !item.goal.step) || conflicts.has(`d:${item.id}:${now}`)) return journal(item, now, draw);
+          const p = item.goal ? increment(item, now) : toggle(item.id, now);
           draw();
           p.catch(() => {
             nt.ui.toast(failed());

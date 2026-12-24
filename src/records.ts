@@ -4,7 +4,10 @@ import { evaluate, rulesFor, shift, type Rule } from "./schedule.ts";
 
 export type Entry = { value?: number; flag?: "yes" | "no" | "auto" | "skip"; note?: string };
 export type Log = Record<string, Entry>;
-export type Goal = { unit: string; target: number; max: boolean };
+export type Goal = { unit: string; target: number; max: boolean; step?: number };
+export function validStep(step: number) {
+  return step > 0 && Number.isSafeInteger(Math.round(step * 1000)) && Math.round(step * 1000) / 1000 === step;
+}
 export const homeStats = ["monthly", "annual", "total", "days"] as const;
 export type HomeStat = typeof homeStats[number];
 export const freeIcons = ["ripple", "star", "rings", "moon", "heart", "flower"] as const;

@@ -1,4 +1,5 @@
 import { maintain, due, bytes, type Batch, type Schedule } from "./archive";
+import { publish, selectedIds, widgetKey } from "./widget";
 import "./style.css";
 import { hostDialog } from "./journal";
 import "./transfer.css";
@@ -190,6 +191,72 @@ function statsGuide() {
   return guide;
 }
 
+async function widgetSettings(group: HTMLElement) {
+  const ids = await selectedIds();
+  if (!group.isConnected) return;
+  const items = live().filter(item => !item.archived);
+  const selected = new Set(items.filter(item => ids.includes(item.id)).map(item => item.id));
+  const note = el("nt-row", "", tr(
+    "每页按组件高度显示 1 至 7 项，点箭头翻页。选中后，名称和今日进度将同步到插件卡片，可在桌面展示。取消全部选择可移除卡片。",
+    "One to seven per page depending on height. Tap the arrows to navigate. Names and progress sync to plugin cards and can appear on your desktop. Deselect all to remove the card."));
+  const hint = el("span", "", tr("在 NextTodo 的「插件卡片」中选择「今日习惯」。Windows 和 Android 上直接打卡及翻页需要接口 1.7。",
+    "Choose Today's habits under Plugin cards. Check-ins and paging require API 1.7 on Windows and Android."));
+  hint.slot = "sub";
+  note.append(hint);
+  group.append(note);
+  const switches = new Map<string, HTMLElement>();
+  const all = button(tr("全选", "Select all"), () => save(items.map(item => item.id)));
+  const clear = button(tr("取消全选并移除卡片", "Clear selection and remove card"), () => save([]));
+  if (items.length) group.append(all);
+  group.append(clear);
+  let hasSelection = ids.length > 0;
+  async function save(next: string[]) {
+    sync(true);
+    try {
+      await nt.storage.set(widgetKey, next);
+      selected.clear();
+      next.forEach(id => selected.add(id));
+      hasSelection = next.length > 0;
+    } catch {
+      sync();
+      nt.ui.toast(say().failed);
+      return;
+    }
+    try {
+      await publish(next);
+    } catch {
+      nt.ui.toast(tr("选择已保存，卡片将在后台重试更新", "Saved. Card refresh will retry in the background."));
+    } finally {
+      sync();
+    }
+  }
+  function sync(saving = false) {
+    all.disabled = saving || selected.size === items.length;
+    clear.disabled = saving || !hasSelection;
+    for (const [id, control] of switches) {
+      control.toggleAttribute("checked", selected.has(id));
+      control.toggleAttribute("disabled", saving);
+    }
+  }
+  for (const item of items) {
+    const line = el("nt-row", "", item.name);
+    const control = el("nt-switch");
+    control.slot = "end";
+    control.setAttribute("aria-label", item.name);
+    switches.set(item.id, control);
+    control.addEventListener("change", () => {
+      const next = new Set(selected);
+      if (control.hasAttribute("checked")) next.add(item.id);
+      else next.delete(item.id);
+      void save([...next]);
+    });
+    line.append(control);
+    group.append(line);
+  }
+  sync();
+  if (!items.length) group.append(el("nt-row", "", tr("暂无可选习惯", "No active habits")));
+}
+
 function draw() {
   const t = say();
   const trash = card(t.trash);
@@ -241,6 +308,11 @@ function draw() {
   const help = card(tr("标记说明", "Check-in symbols"));
   help.append(markGuide());
   box.replaceChildren(stats, transfers, storage, trash, help, statsGuide());
+  if (nt.cards) {
+    const widget = card(tr("桌面小组件 · 今日习惯", "Widget · Today's habits"));
+    stats.after(widget);
+    void widgetSettings(widget).catch(() => { widget.textContent = say().failed; });
+  }
   if (nt.device?.storage && typeof nt.ui.sound === "function") storage.before(feedbackCard());
   void storageInfo(storage).catch(() => (storage.textContent = say().failed));
 }

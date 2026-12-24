@@ -1,4 +1,5 @@
 import type { Plan, Status } from "./schedule";
+import { checkPath, pendingPath } from "./marks.ts";
 
 export const zh = () => nt.context.language === "zh";
 export const tr = (cn: string, en: string) => (zh() ? cn : en);
@@ -190,11 +191,11 @@ export function mark(s: Status) {
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(svg.namespaceURI, "path");
   const shapes = {
-    done: "M2 12l3-3 5 5L20 4l3 3-13 13Z",
-    rest: "M2 12l3-3 5 5L20 4l3 3-13 13Z",
+    done: checkPath,
+    rest: checkPath,
     extra: "M2 12l2-2 5 5L20 4l2 2L9 19Z M17 14h2v3h3v2h-3v3h-2v-3h-3v-2h3Z",
     missed: "M6 8l2-2 4 4 4-4 2 2-4 4 4 4-2 2-4-4-4 4-2-2 4-4Z",
-    pending: "M12 5a7 7 0 1 0 .01 0Z",
+    pending: pendingPath,
     off: "",
     inactive: "",
     skip: "M5 11h14v2H5Z",
