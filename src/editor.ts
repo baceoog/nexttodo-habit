@@ -141,9 +141,25 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   target.step = "0.001";
   target.value = String(item?.goal?.target ?? 1);
   target.setAttribute("aria-label", tr("目标值", "Target"));
-  const { control: max, row: condition } = switchControl(
-    tr("不超过目标（默认至少）", "At most (default at least)"), item?.goal?.max ?? false,
-  );
+  const condition = el("div", "form goal-condition");
+  const conditionTitle = tr("达标条件", "Goal condition");
+  const comparison = document.createElement("nt-segmented");
+  comparison.setAttribute("aria-label", conditionTitle);
+  comparison.append(new Option(tr("≥ 至少达到", "≥ At least"), "min"), new Option(tr("≤ 不超过", "≤ At most"), "max"));
+  comparison.setAttribute("value", item?.goal?.max ? "max" : "min");
+  const isMaximum = () => comparison.getAttribute("value") === "max";
+  const goalHint = el("small", "note");
+  goalHint.setAttribute("aria-live", "polite");
+  function explainGoal() {
+    const amount = target.value + (unit.value.trim() ? tr("", " ") + unit.value.trim() : "");
+    goalHint.textContent = !target.value || !target.validity.valid ? tr("请输入有效目标", "Enter a valid target")
+      : isMaximum() ? tr("当天有记录且不超过 " + amount + " 即达标，超过后取消达标。", "Record at most " + amount + " to qualify. Going over cancels completion.")
+      : tr("当天达到 " + amount + " 即达标，继续累加仍算完成。", "Reach " + amount + " to complete. Extra counts keep it complete.");
+  }
+  comparison.onchange = explainGoal;
+  target.oninput = unit.oninput = explainGoal;
+  explainGoal();
+  condition.append(el("span", "", conditionTitle), comparison, goalHint);
   const goalBox = el("div", "form");
   const { control: quick, row: quickRow } = switchControl(tr("快捷计数", "Quick count"), !!item?.goal?.step);
   const step = el("input");
@@ -326,7 +342,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
         ...(type === "free" ? { homeStat, freeIcon } : {}),
         automatic,
         goal: numeric.checked ? {
-          max: max.checked, unit: unit.value.trim(),
+          max: isMaximum(), unit: unit.value.trim(),
           target: type === "free" ? (item?.goal?.target ?? 1) : target.valueAsNumber,
           ...(quick.checked ? { step: step.valueAsNumber } : {}),
         } : undefined,
@@ -388,7 +404,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const values = () => JSON.stringify([
     homeStat, freeIcon,
     name.value, description.value, group.value, numeric.checked, color, type,
-    numeric.checked && [unit.value, target.value, max.checked, quick.checked, quick.checked && step.value],
+    numeric.checked && [unit.value, target.value, isMaximum(), quick.checked, quick.checked && step.value],
     type === "weekdays" && [...days].sort(),
     (type === "weekly" || type === "interval") && number.value,
     type === "interval" && rolling.checked, automatic, !automatic && from,

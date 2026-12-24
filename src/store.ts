@@ -1,6 +1,6 @@
-import { decode, revision, type Edit, type Batch } from "./archive.ts";
+import { decode, quarter, revision, type Edit, type Batch } from "./archive.ts";
 import { type Rule } from "./schedule.ts";
-import { achieved, unpack, history, validStep, type Log, type Item, type Entry } from "./records.ts";
+import { achieved, independentToday, unpack, history, validStep, type Log, type Item, type Entry } from "./records.ts";
 export type { Item } from "./records.ts";
 export const PALETTE = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 export const colorVar = (c: string) => (c.startsWith("#") ? c : "var(--nt-" + c + ")");
@@ -22,12 +22,30 @@ function index(item: Item, log: Log) {
   state.logs.set(item.id, log);
   state.checks.set(item.id, new Set(Object.keys(log).filter((d) => achieved(item, log[d], d))));
 }
-export async function read(onlyIds?: readonly string[]) {
+export async function read(onlyIds?: readonly string[], cardDate?: string) {
   const request = ++sequence;
   const storedKeys = await nt.storage.keys();
-  // The widget background has its own store. Don't unpack unrelated habits on every refresh.
-  const all = onlyIds ? storedKeys.filter(key => onlyIds.includes(key.split(":", 2)[1])) : storedKeys;
   const items: Item[] = [];
+  let all = storedKeys;
+  const todayOnly = new Set<string>();
+  if (onlyIds) {
+    const chosen = new Set(onlyIds);
+    await Promise.all([...chosen].map(async id => {
+      const value = await nt.storage.get(itemKey(id)) as Omit<Item, "id"> | undefined;
+      if (!value) return;
+      const item = { ...value, id };
+      items.push(item);
+      if (cardDate && independentToday(item, cardDate)) todayOnly.add(id);
+    }));
+    const currentQuarter = cardDate && quarter(cardDate);
+    all = storedKeys.filter(key => {
+      const [kind, id, period] = key.split(":", 3);
+      if (kind === "item" || !chosen.has(id)) return false;
+      if (!todayOnly.has(id) || kind === "o") return true;
+      // Manual compaction can already have archived part of the current quarter.
+      return kind === "a" ? period === currentQuarter : period === cardDate;
+    });
+  }
   const logs = new Map<string, Log>();
   for (const key of all)
     if (key.startsWith("c:")) {
@@ -83,7 +101,14 @@ export async function read(onlyIds?: readonly string[]) {
   state.items = items.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   state.checks.clear();
   state.logs.clear();
-  for (const item of items) state.logs.set(item.id, { ...unpack(item).entries, ...logs.get(item.id) });
+  for (const item of items) {
+    const base = unpack(item).entries;
+    const log = logs.get(item.id);
+    if (cardDate && todayOnly.has(item.id)) {
+      const entry = log?.[cardDate] ?? base[cardDate];
+      state.logs.set(item.id, entry ? { [cardDate]: entry } : {});
+    } else state.logs.set(item.id, { ...base, ...log });
+  }
   for (const [key, e] of changes) {
     const [, id, d] = key.split(":");
     const log = state.logs.get(id);

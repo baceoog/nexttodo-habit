@@ -419,7 +419,7 @@ function overview() {
       }
       const goal = item.goal;
       const count = goal?.step && !h.free && !["inactive", "skip"].includes(h.status(now))
-        ? (logOf(item.id)[now]?.value ?? 0) + (goal.max ? " / ≤" : " / ") + goal.target + goal.unit : "";
+        ? (logOf(item.id)[now]?.value ?? 0) + (goal.max ? " / ≤" : " / ≥") + goal.target + goal.unit : "";
       const text = paused ? tr("暂停中", "Paused") : count || (h.nextDue ? progress(h) :
         [stat, progress(h), item.group].filter(Boolean).join(" · "));
       subtitle.classList.toggle("empty-month", !paused && empty);

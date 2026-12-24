@@ -66,6 +66,13 @@ export function descriptionChanges(item: Item | undefined, value: string) {
   return item.question || unpack(item).question ? { question: "", description: value } : { description: value };
 }
 
+// Only these plans can determine today's card without looking at earlier check-ins.
+export function independentToday(item: Item, date: string) {
+  const rule = item.rules?.at(-1);
+  if (!rule) return day(new Date(item.createdAt)) <= date;
+  return rule.from <= date && (rule.plan.type === "daily" || rule.plan.type === "free");
+}
+
 export function isFree(item: Item, date: string) {
   const rules = item.rules;
   return (rules?.filter(r => r.from <= date).at(-1) ?? rules?.[0])?.plan.type === "free";

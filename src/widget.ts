@@ -1,6 +1,7 @@
 import { checkPath, pendingPath } from "./marks.ts";
 import type { Card } from "@nexttodo/plugin";
 import { today } from "./date.ts";
+import { independentToday, isFree } from "./records.ts";
 import { afterWrite, conflicts, doneOf, historyFor, increment, live, logOf, read, toggle, type Item } from "./store.ts";
 
 export const widgetKey = "today-widget";
@@ -25,17 +26,21 @@ export async function selectedIds(): Promise<string[]> {
 
 function row(item: Item, date: string) {
   const { id, goal } = item;
-  const h = historyFor(item, date);
-  const status = h.status(date);
+  const entry = logOf(id)[date];
+  const free = isFree(item, date);
   const conflict = conflicts.has("d:" + id + ":" + date);
   const done = !conflict && doneOf(id).has(date);
   const paused = item.pauses?.some(p => p.from <= date && (!p.to || p.to >= date));
-  if (paused || status === "inactive" || status === "skip" || (status === "rest" && !done && logOf(id)[date]?.value === undefined)) return;
+  if (paused) return;
+  const status = independentToday(item, date)
+    ? entry?.flag === "auto" && !free ? "rest" : entry?.flag
+    : historyFor(item, date).status(date);
+  if (status === "inactive" || status === "skip" || (status === "rest" && !done && entry?.value === undefined)) return;
   const verb = goal ? (goal.step ? "add" : "") : done ? "clear" : "check";
   // Explicit intent and date make an old button harmless after midnight or a second tap.
   const action = !conflict && verb ? [verb, date, id, ...(goal?.step ? [goal.step] : [])].join(":") : "";
-  const amount = logOf(id)[date]?.value ?? 0;
-  const progress = goal ? amount + (h.free ? "" : (goal.max ? "/≤" : "/") + goal.target) + goal.unit : "";
+  const amount = entry?.value ?? 0;
+  const progress = goal ? amount + (free ? "" : (goal.max ? "/≤" : "/≥") + goal.target) + goal.unit : "";
   return { item, action, done, progress, conflict };
 }
 
@@ -101,8 +106,9 @@ export function todayCard(ids: string[], date = today(), zh = nt.context.languag
       (detail ? '<span class="habit-amount">' + escape(detail) + '</span>' : '') + '</span>' +
       '<span class="habit-act' + (done ? ' habit-done' : '') + '"' + attrs + '>' + symbol + '</span></div>';
   }).join("");
-  const html = '<div class="habit-head"><b class="habit-title">' + escape(title) + '</b>' + nav + '<b>' + value +
-    '</b></div><div class="habit-track"><div class="habit-fill" style="width:' + progress * 100 + '%"></div></div>' + (body || empty);
+  const html = '<div class="habit-card"><div class="habit-head"><b class="habit-title">' + escape(title) + '</b>' + nav + '<b>' + value +
+    '</b></div><div class="habit-track"><div class="habit-fill" style="width:' + progress * 100 + '%"></div></div>' +
+    '<div class="habit-list">' + (body || empty) + '</div></div>';
   const text = Array.from(prefix + " · " + (lines.join(" · ") || empty)).slice(0, 190).join("");
   return { title, value, progress, text, html };
 }
@@ -133,11 +139,13 @@ export async function publish(ids: string[], action?: string) {
 export async function refreshCard(event?: { card: string; action: string }) {
   if (!nt.cards || (event && event.card !== cardName)) return;
   const ids = await selectedIds();
-  if (ids.length && !await read(ids)) return;
+  const date = today();
+  if (ids.length && !await read(ids, date)) return;
+  if (today() !== date) return refreshCard();
   if (event?.action.startsWith("page:")) return publish(ids, event.action);
   if (event) {
-    const date = today();
-    const match = rows(ids, date).find(r => r.action && r.action === event.action);
+    const id = event.action.split(":")[2];
+    const match = ids.includes(id) && rows([id], date).find(r => r.action && r.action === event.action);
     if (match) {
       if (match.item.goal) await increment(match.item, date);
       else await toggle(match.item.id, date);

@@ -73,16 +73,23 @@ function feedbackCard() {
   return card(tr("交互反馈", "Feedback"), setting);
 }
 
+let storageRevision = 0;
+let storageSignature = "";
 async function storageInfo(group: HTMLElement) {
+  const revision = ++storageRevision;
   const keys = await nt.storage.keys();
   const data = new Map(await Promise.all(keys.map(async (k) => [k, await nt.storage.get(k)] as const)));
-  if (!group.isConnected) return;
+  if (!group.isConnected || revision !== storageRevision) return;
   const enabled = !data.get("archive-off");
   const batches = keys
     .filter((k) => k.startsWith("a:"))
     .map((k) => data.get(k) as Batch)
     .filter(Boolean);
   const size = (n: number) => (n / 1024).toFixed(2) + " KiB";
+  const usage = size(bytes(Object.fromEntries(data)));
+  const signature = JSON.stringify([usage, enabled, data.get("archive-clock"), batches.map(b => [b.at, b.saved])]);
+  if (signature === storageSignature && group.childElementCount && !group.querySelector("[disabled]")) return;
+  storageSignature = signature;
   const label = tr("自动压缩 · 每季度", "Auto-compress quarterly");
   const setting = el("nt-row", "", label);
   const toggle = el("nt-switch");
@@ -92,7 +99,7 @@ async function storageInfo(group: HTMLElement) {
     toggle.setAttribute("disabled", "");
     try {
       await nt.storage.set("archive-off", !toggle.hasAttribute("checked"));
-      draw();
+      await storageInfo(group);
     } catch {
       toggle.toggleAttribute("checked", enabled);
       toggle.removeAttribute("disabled");
@@ -122,8 +129,8 @@ async function storageInfo(group: HTMLElement) {
   note.slot = "note";
   const actions = el("nt-row");
   actions.append(run);
-  group.append(
-    row(tr("数据用量", "Usage"), size(bytes(Object.fromEntries(data))) + " / 1 MB"),
+  group.replaceChildren(
+    row(tr("数据用量", "Usage"), usage + " / 1 MB"),
     setting,
     row(tr("下次检查", "Next check"), enabled ? due(schedule) : "—"),
     row(
@@ -191,11 +198,58 @@ function statsGuide() {
   return guide;
 }
 
-async function widgetSettings(group: HTMLElement) {
-  const ids = await selectedIds();
-  if (!group.isConnected) return;
+let saved: string[] = [];
+let draft: string[] | undefined;
+let writing = false;
+let saveTimer = 0;
+let editRevision = 0;
+let syncSelection = () => {};
+
+function save(next: string[]) {
+  editRevision++;
+  draft = next;
+  syncSelection();
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(flushSelection, 300);
+}
+
+async function flushSelection() {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  if (writing || !draft) return;
+  const next = draft;
+  writing = true;
+  try {
+    await nt.storage.set(widgetKey, next);
+    saved = next;
+    if (draft === next) {
+      try {
+        await publish(next);
+      } catch {
+        nt.ui.toast(tr("选择已保存，卡片将在后台重试更新", "Saved. Card refresh will retry in the background."));
+      }
+    }
+  } catch {
+    if (draft === next) nt.ui.toast(say().failed);
+  } finally {
+    writing = false;
+    editRevision++;
+    // A later tap owns the UI, even if this write failed.
+    if (draft === next) {
+      draft = undefined;
+      syncSelection();
+    } else if (!saveTimer) void flushSelection();
+  }
+}
+
+window.addEventListener("pagehide", flushSelection);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) void flushSelection();
+});
+
+function widgetSettings(group: HTMLElement) {
   const items = live().filter(item => !item.archived);
-  const selected = new Set(items.filter(item => ids.includes(item.id)).map(item => item.id));
+  const selected = new Set<string>();
   const note = el("nt-row", "", tr(
     "每页按组件高度显示 1 至 7 项，点箭头翻页。选中后，名称和今日进度将同步到插件卡片，可在桌面展示。取消全部选择可移除卡片。",
     "One to seven per page depending on height. Tap the arrows to navigate. Names and progress sync to plugin cards and can appear on your desktop. Deselect all to remove the card."));
@@ -209,35 +263,16 @@ async function widgetSettings(group: HTMLElement) {
   const clear = button(tr("取消全选并移除卡片", "Clear selection and remove card"), () => save([]));
   if (items.length) group.append(all);
   group.append(clear);
-  let hasSelection = ids.length > 0;
-  async function save(next: string[]) {
-    sync(true);
-    try {
-      await nt.storage.set(widgetKey, next);
-      selected.clear();
-      next.forEach(id => selected.add(id));
-      hasSelection = next.length > 0;
-    } catch {
-      sync();
-      nt.ui.toast(say().failed);
-      return;
-    }
-    try {
-      await publish(next);
-    } catch {
-      nt.ui.toast(tr("选择已保存，卡片将在后台重试更新", "Saved. Card refresh will retry in the background."));
-    } finally {
-      sync();
-    }
-  }
-  function sync(saving = false) {
-    all.disabled = saving || selected.size === items.length;
-    clear.disabled = saving || !hasSelection;
+  syncSelection = () => {
+    const ids = draft ?? saved;
+    selected.clear();
+    for (const id of ids) if (switches.has(id)) selected.add(id);
+    all.disabled = selected.size === items.length;
+    clear.disabled = !ids.length;
     for (const [id, control] of switches) {
       control.toggleAttribute("checked", selected.has(id));
-      control.toggleAttribute("disabled", saving);
     }
-  }
+  };
   for (const item of items) {
     const line = el("nt-row", "", item.name);
     const control = el("nt-switch");
@@ -253,11 +288,24 @@ async function widgetSettings(group: HTMLElement) {
     line.append(control);
     group.append(line);
   }
-  sync();
+  syncSelection();
   if (!items.length) group.append(el("nt-row", "", tr("暂无可选习惯", "No active habits")));
 }
 
+let layout = "";
+let storageCard: HTMLElement;
+let storageTimer = 0;
 function draw() {
+  const signature = JSON.stringify([nt.context.language, live().map(i => [i.id, i.name, i.archived]),
+    trashed().map(i => [i.id, i.name, i.color, daysLeft(i)])]);
+  if (layout === signature) {
+    syncSelection();
+    clearTimeout(storageTimer);
+    storageTimer = window.setTimeout(() => void storageInfo(storageCard).catch(() => {}), 1200);
+    return;
+  }
+  layout = signature;
+  clearTimeout(storageTimer);
   const t = say();
   const trash = card(t.trash);
   const list = trashed();
@@ -305,24 +353,32 @@ function draw() {
   countRow.append(count);
   stats.append(countRow);
   const storage = card(tr("存储管理", "Storage"));
+  storageCard = storage;
   const help = card(tr("标记说明", "Check-in symbols"));
   help.append(markGuide());
   box.replaceChildren(stats, transfers, storage, trash, help, statsGuide());
   if (nt.cards) {
     const widget = card(tr("桌面小组件 · 今日习惯", "Widget · Today's habits"));
     stats.after(widget);
-    void widgetSettings(widget).catch(() => { widget.textContent = say().failed; });
+    widgetSettings(widget);
   }
   if (nt.device?.storage && typeof nt.ui.sound === "function") storage.before(feedbackCard());
   void storageInfo(storage).catch(() => (storage.textContent = say().failed));
 }
 
 let refresh = 0;
+let reloadRevision = 0;
+async function reload() {
+  const request = ++reloadRevision;
+  const revision = editRevision;
+  const [current, ids] = await Promise.all([read(), nt.cards ? selectedIds() : []]);
+  if (!current || request !== reloadRevision) return;
+  if (!draft && revision === editRevision) saved = ids;
+  draw();
+}
 nt.on("data", () => {
   clearTimeout(refresh);
-  refresh = window.setTimeout(() => void read().then(draw), 150);
+  refresh = window.setTimeout(() => void reload().catch(() => nt.ui.toast(say().failed)), 150);
 });
-nt.on("context", () => draw());
-void read()
-  .then(draw)
-  .then(() => tidy(10));
+nt.on("context", () => { if (layout) draw(); });
+void reload().then(() => tidy(10)).catch(() => nt.ui.toast(say().failed));

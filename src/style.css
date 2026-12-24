@@ -833,6 +833,7 @@ button.detail-back:not([data-look="glass"]):active::before {
   overflow-x: auto;
   scrollbar-width: thin;
 }
+.goal-condition nt-segmented { width: 100%; }
 .plan-picker nt-segmented, .plan-fallback {
   width: 100%;
   min-width: 290px;

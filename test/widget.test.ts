@@ -5,7 +5,8 @@ import { shift } from "../src/schedule.ts";
 import { backupZip, readBackup, snapshot, restore } from "../src/backup.ts";
 import { increment, live, read, logOf, doneOf, record, conflicts, historyFor } from "../src/store.ts";
 import { todayCard, refreshCard, widgetKey } from "../src/widget.ts";
-import { validStep } from "../src/records.ts";
+import { pack, validStep } from "../src/records.ts";
+import { quarter } from "../src/archive.ts";
 
 const date = today();
 async function setup(step = 1, target = 8) {
@@ -147,10 +148,57 @@ test("new day starts at zero and failed saves restore the previous total", async
   const { item } = await setup();
   await increment(item, date);
   const next = todayCard(["h"], shift(date, 1));
-  assert.match(next!.text, /0\/8/);
+  assert.ok(next!.text.includes("0/≥8杯"));
   nt.storage.set = async () => { throw Error("quota"); };
   await assert.rejects(increment(item, date));
   assert.equal(logOf("h")[date].value, 1);
+});
+
+test("at least and at most show the right rule and count one day at the threshold", async () => {
+  for (const max of [false, true]) {
+    const { item } = await setup();
+    item.goal!.max = max;
+    for (let cups = 1; cups <= 10; cups++) {
+      await increment(item, date);
+      const card = todayCard([item.id])!;
+      assert.ok(card.text.includes(cups + (max ? "/≤8杯" : "/≥8杯")));
+      const done = max ? cups <= 8 : cups >= 8;
+      assert.equal(card.value, done ? "1/1" : "0/1");
+      assert.equal(historyFor(item).strength > 0, done);
+    }
+  }
+});
+
+test("daily taps skip old edits and archives while preserving today's notes and history", async () => {
+  const { db, card } = await setup();
+  const past = shift(date, -365);
+  const archive = "a:h:" + quarter(past) + ":batch";
+  const old = "e:h:" + shift(date, -1) + ":old";
+  db.set(archive, { base: pack({ entries: { [past + ":first"]: { value: 8 } } }) });
+  db.set(old, { value: 2 });
+  db.set("e:h:" + date + ":note", { value: 7, note: "keep" });
+  const get = nt.storage.get;
+  const reads: string[] = [];
+  nt.storage.get = async key => { reads.push(key); return get(key); };
+  for (const action of ["check:" + date + ":b", "add:" + date + ":h:1", "add:" + date + ":h:1"]) {
+    await refreshCard({ card: "today", action });
+  }
+  assert.equal(card()!.value, "2/2");
+  assert.ok(!reads.includes(archive) && !reads.includes(old));
+  await read();
+  assert.deepEqual(logOf("h")[date], { value: 9, note: "keep" });
+  assert.equal(logOf("h")[past].value, 8);
+  assert.equal(logOf("h")[shift(date, -1)].value, 2);
+});
+
+test("widget retains history for rolling schedules and excludes a covered day", async () => {
+  const { db, card } = await setup();
+  const from = shift(date, -3);
+  db.set("item:b", { ...db.get("item:b") as object, rules: [{ from, plan: { type: "interval", rolling: true, every: 3 } }] });
+  db.set("e:b:" + shift(date, -1) + ":hit", { flag: "yes" });
+  await refreshCard({ card: "today", action: "check:" + date + ":b" });
+  assert.equal(card()!.value, "0/1");
+  assert.equal(logOf("b")[date], undefined);
 });
 
 test("free count, maximum goals and disabled steps keep their existing rules", async () => {

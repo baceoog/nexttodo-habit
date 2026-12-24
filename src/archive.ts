@@ -13,7 +13,7 @@ export function nextRun(now: string) {
 export function due(s: Schedule) {
   return s.retry ?? s.next ?? firstRun;
 }
-function quarter(date: string) {
+export function quarter(date: string) {
   return date.slice(0, 4) + "Q" + Math.ceil(Number(date.slice(5, 7)) / 3);
 }
 export function decode(batch: Batch) {

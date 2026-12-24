@@ -26,7 +26,7 @@ function draw() {
         const dot = document.createElement("span");
         dot.className = "dot";
         b.append(dot, item.name);
-        if (item.goal?.step) b.append(" · " + (logOf(item.id)[now]?.value ?? 0) + "/" + item.goal.target + item.goal.unit);
+        if (item.goal?.step) b.append(" · " + (logOf(item.id)[now]?.value ?? 0) + (item.goal.max ? "/≤" : "/≥") + item.goal.target + item.goal.unit);
         b.addEventListener("click", () => {
           if ((item.goal && !item.goal.step) || conflicts.has(`d:${item.id}:${now}`)) return journal(item, now, draw);
           const p = item.goal ? increment(item, now) : toggle(item.id, now);
