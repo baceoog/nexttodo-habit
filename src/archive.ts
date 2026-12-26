@@ -22,7 +22,7 @@ export function decode(batch: Batch) {
 
 // Record the versions actually observed, so a longer offline edit chain
 // cannot silently erase an unrelated concurrent change.
-export type Edit = Entry & { parents?: string[] };
+export type Edit = Entry & { parents?: string[]; deltaUnits?: number };
 export function revision() {
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   return btoa(String.fromCharCode(...nonce));

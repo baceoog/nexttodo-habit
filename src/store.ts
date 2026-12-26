@@ -1,6 +1,7 @@
 import { decode, quarter, revision, type Edit, type Batch } from "./archive.ts";
 import { type Rule } from "./schedule.ts";
-import { achieved, independentToday, unpack, history, validStep, type Log, type Item, type Entry } from "./records.ts";
+import { achieved, independentToday, unpack, history, reviseGoal, validStep, type Log, type Item, type Entry } from "./records.ts";
+import { today } from "./date.ts";
 export type { Item } from "./records.ts";
 export const PALETTE = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 export const colorVar = (c: string) => (c.startsWith("#") ? c : "var(--nt-" + c + ")");
@@ -22,17 +23,20 @@ function index(item: Item, log: Log) {
   state.logs.set(item.id, log);
   state.checks.set(item.id, new Set(Object.keys(log).filter((d) => achieved(item, log[d], d))));
 }
-export async function read(onlyIds?: readonly string[], cardDate?: string) {
+export async function read(onlyIds?: readonly string[], cardDate?: string, remindersOnly = false) {
   const request = ++sequence;
   const storedKeys = await nt.storage.keys();
   const items: Item[] = [];
   let all = storedKeys;
   const todayOnly = new Set<string>();
-  if (onlyIds) {
-    const chosen = new Set(onlyIds);
+  if (onlyIds || remindersOnly) {
+    const chosen = new Set(onlyIds ?? storedKeys.filter(key => key.startsWith("item:")).map(key => key.slice(5)));
     await Promise.all([...chosen].map(async id => {
       const value = await nt.storage.get(itemKey(id)) as Omit<Item, "id"> | undefined;
-      if (!value) return;
+      if (!value || (remindersOnly && (!value.reminder || value.deletedAt || value.archived))) {
+        chosen.delete(id);
+        return;
+      }
       const item = { ...value, id };
       items.push(item);
       if (cardDate && independentToday(item, cardDate)) todayOnly.add(id);
@@ -43,7 +47,7 @@ export async function read(onlyIds?: readonly string[], cardDate?: string) {
       if (kind === "item" || !chosen.has(id)) return false;
       if (!todayOnly.has(id) || kind === "o") return true;
       // Manual compaction can already have archived part of the current quarter.
-      return kind === "a" ? period === currentQuarter : period === cardDate;
+      return kind === "a" ? period === currentQuarter || period === "restore" : period === cardDate;
     });
   }
   const logs = new Map<string, Log>();
@@ -74,7 +78,10 @@ export async function read(onlyIds?: readonly string[], cardDate?: string) {
         if (!v) return;
         if (k.startsWith("item:")) items.push({ ...(v as Omit<Item, "id">), id: k.slice(5) });
         else if (k.startsWith("a:")) {
-          for (const [suffix, entry] of Object.entries(decode(v as Batch))) merge(k.split(":")[1], suffix, entry);
+          const id = k.split(":")[1];
+          for (const [suffix, entry] of Object.entries(decode(v as Batch))) {
+            if (!todayOnly.has(id) || suffix.startsWith(cardDate + ":")) merge(id, suffix, entry);
+          }
         } else if (k.startsWith("e:")) {
           const [, id, date, rev] = k.split(":");
           merge(id, date + ":" + rev, v as Entry);
@@ -91,11 +98,14 @@ export async function read(onlyIds?: readonly string[], cardDate?: string) {
     const heads = [...edits.keys()].filter((r) => !replaced.has(r)).sort();
     versions.set(key, heads);
     const peers = heads.map((r) => {
-      const { parents: _, ...entry } = edits.get(r)!;
+      const { parents: _, deltaUnits: _added, ...entry } = edits.get(r)!;
       return entry;
     });
-    changes.set(key, peers[0]);
-    if (new Set(peers.map((e) => JSON.stringify([e.flag, e.note, e.value]))).size > 1) conflicts.set(key, peers);
+    const concurrentAdds = heads.length > 1 && heads.some(head => edits.get(head)?.deltaUnits !== undefined);
+    const combined = concurrentAdds ? combineIncrements(edits, heads) : undefined;
+    changes.set(key, combined ?? peers[0]);
+    if (!combined && (concurrentAdds || new Set(peers.map((e) => JSON.stringify([e.flag, e.note, e.value]))).size > 1))
+      conflicts.set(key, peers);
   }
   for (const item of items) item.order = positions.get(item.id) ?? item.order;
   state.items = items.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
@@ -126,15 +136,51 @@ export async function read(onlyIds?: readonly string[], cardDate?: string) {
   for (const i of items) index(i, logOf(i.id));
   return true;
 }
-type Pending = { item: Item; date: string; entry: Entry; saved?: Entry; task: Promise<void> };
+function combineIncrements(edits: Map<string, Edit>, heads: string[]): Entry | undefined {
+  const increments = new Map<string, number>();
+  const note = edits.get(heads[0])!.note;
+  let baseline: string | undefined;
+  let total = 0;
+  for (const head of heads) {
+    const current = edits.get(head)!;
+    if (current.deltaUnits === undefined || current.value === undefined || current.note !== note) return;
+    const stack = [head];
+    const visited = new Set<string>();
+    const roots: string[] = [];
+    let base = Math.round(current.value * 1000);
+    while (stack.length) {
+      const id = stack.pop()!;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      const edit = edits.get(id);
+      if (!edit) return;
+      if (edit.deltaUnits === undefined) {
+        roots.push(id);
+        continue;
+      }
+      if (!Number.isSafeInteger(edit.deltaUnits) || edit.deltaUnits <= 0) return;
+      base -= edit.deltaUnits;
+      increments.set(id, edit.deltaUnits);
+      if (edit.parents) stack.push(...edit.parents);
+    }
+    const origin = JSON.stringify([roots.sort(), base]);
+    if (baseline !== undefined && baseline !== origin) return;
+    baseline = origin;
+    total = base;
+  }
+  for (const amount of increments.values()) total += amount;
+  if (!Number.isSafeInteger(total)) return;
+  return { value: total / 1000, ...(note ? { note } : {}) };
+}
+type Pending = { item: Item; date: string; entry: Entry; saved?: Entry; deltaUnits?: number; task: Promise<void> };
 const pending = new Map<string, Pending>();
-export const afterWrite = new Set<(id: string) => void>();
+export const afterWrite = new Set<(id: string, reminder?: boolean) => void>();
 function put(log: Log, date: string, entry?: Entry) {
   if (entry && Object.keys(entry).length) log[date] = entry;
   else delete log[date];
 }
 export const observed = (id: string, date: string) => versions.get("d:" + id + ":" + date) ?? [];
-export function record(item: Item, d: string, entry: Entry, parents = observed(item.id, d)) {
+export function record(item: Item, d: string, entry: Entry, parents = observed(item.id, d), deltaUnits?: number) {
   const key = "d:" + item.id + ":" + d;
   const log = logOf(item.id);
   const old = log[d];
@@ -143,12 +189,13 @@ export function record(item: Item, d: string, entry: Entry, parents = observed(i
   const active = pending.get(key);
   if (active) {
     active.entry = entry;
+    active.deltaUnits = active.deltaUnits !== undefined && deltaUnits !== undefined ? active.deltaUnits + deltaUnits : undefined;
     return active.task;
   }
-  const job: Pending = { item, date: d, entry, saved: old, task: Promise.resolve() };
+  const job: Pending = { item, date: d, entry, saved: old, deltaUnits, task: Promise.resolve() };
   pending.set(key, job);
   job.task = flush().then(() => {
-    for (const notify of afterWrite) notify(item.id);
+    for (const notify of afterWrite) notify(item.id, !!item.reminder);
     // One sound for the final persisted state, even if several taps shared this write.
     if ((!old || !achieved(item, old, d)) && doneOf(item.id).has(d)) {
       void playDone();
@@ -160,8 +207,12 @@ export function record(item: Item, d: string, entry: Entry, parents = observed(i
     try {
       for (;;) {
         const current = job.entry;
+        const edit: Edit = { ...current };
+        if (parents.length) edit.parents = parents;
+        if (job.deltaUnits) edit.deltaUnits = job.deltaUnits;
+        job.deltaUnits = 0;
         const rev = revision();
-        await nt.storage.set("e:" + item.id + ":" + d + ":" + rev, parents.length ? { ...current, parents } : current);
+        await nt.storage.set("e:" + item.id + ":" + d + ":" + rev, edit);
         job.saved = current;
         const heads = observed(item.id, d);
         if (heads === parents || (!heads.length && !parents.length)) {
@@ -200,14 +251,16 @@ async function playDone() {
     // Optional feedback must never turn a successful save into an error.
   }
 }
-export async function increment(item: Item, date: string) {
+export async function increment(item: Item, date: string, count = 1) {
   const step = item.goal?.step;
   const entry = logOf(item.id)[date];
   if (!step || !validStep(step) || entry?.flag === "skip" || conflicts.has("d:" + item.id + ":" + date)) throw Error("Cannot increment");
   // Match the editor's precision without accumulating floating point errors.
-  const units = Math.round((entry?.value ?? 0) * 1000) + Math.round(step * 1000);
+  if (!Number.isSafeInteger(count) || count < 1) throw Error("Invalid count");
+  const deltaUnits = Math.round(step * 1000) * count;
+  const units = Math.round((entry?.value ?? 0) * 1000) + deltaUnits;
   if (!Number.isSafeInteger(units)) throw Error("Invalid total");
-  return record(item, date, { value: units / 1000, ...(entry?.note ? { note: entry.note } : {}) });
+  return record(item, date, { value: units / 1000, ...(entry?.note ? { note: entry.note } : {}) }, undefined, deltaUnits);
 }
 export function toggle(id: string, date: string) {
   const item = state.items.find((i) => i.id === id)!;
@@ -239,6 +292,7 @@ export async function addItem(name: string, color: string, rules: Rule[], extra:
     createdAt: Date.now(),
   };
   await insert(item);
+  if (item.reminder) for (const notify of afterWrite) notify(item.id, true);
 }
 // Store positions separately so dragging never replaces a synced habit or its Loop archive.
 export async function moveItem(item: Item, target: Item, after: boolean) {
@@ -260,18 +314,34 @@ export async function moveItem(item: Item, target: Item, after: boolean) {
   await nt.storage.set("o:" + item.id, order);
 }
 export async function updateItem(item: Item, change: Partial<Omit<Item, "id" | "order">>) {
+  const affectsReminders = !!(item.reminder || change.reminder);
+  if (item.goal && change.goal) change = { ...change, goal: reviseGoal(item.goal, change.goal, today()) };
   await insert({ ...item, ...change });
   Object.assign(item, change);
   index(item, logOf(item.id));
-  for (const notify of afterWrite) notify(item.id);
+  for (const notify of afterWrite) notify(item.id, affectsReminders);
 }
 export const removeItem = (i: Item) => updateItem(i, { deletedAt: Date.now() });
-export const restoreItem = (i: Item) => updateItem(i, { deletedAt: undefined });
 export const daysLeft = (item: Item, now = Date.now()) =>
   Math.max(0, Math.ceil(((item.deletedAt ?? now) + KEEP_DAYS * DAY_MS - now) / DAY_MS));
+export async function restoreItem(item: Item) {
+  const stored = await nt.storage.get(itemKey(item.id)) as Omit<Item, "id"> | undefined;
+  if (!item.deletedAt || stored?.deletedAt !== item.deletedAt || !daysLeft(item)) throw Error("No longer restorable");
+  const latest = { ...stored, id: item.id, order: item.order };
+  await updateItem(latest, { deletedAt: undefined });
+  Object.assign(item, latest);
+}
 export async function tidy(most: number) {
-  const expired = trashed().filter((i) => daysLeft(i) === 0);
-  const old = keys.filter((k) => /^[cdaeo]:/.test(k) && expired.some((i) => k.split(":")[1] === i.id));
-  old.push(...expired.map((i) => itemKey(i.id)));
-  for (const key of old.slice(0, most)) await nt.storage.remove(key);
+  for (const item of trashed()) {
+    if (daysLeft(item)) continue;
+    const key = itemKey(item.id);
+    const old = keys.filter(entry => /^[cdaeo]:/.test(entry) && entry.split(":")[1] === item.id);
+    for (const entry of [...old, key]) {
+      if (most <= 0) return;
+      const stored = await nt.storage.get(key) as Omit<Item, "id"> | undefined;
+      if (stored?.deletedAt !== item.deletedAt) break;
+      await nt.storage.remove(entry);
+      most--;
+    }
+  }
 }

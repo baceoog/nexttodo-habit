@@ -1,5 +1,6 @@
 import { eventIcon, eventFeedback } from "./event-icon";
 import { watchCardEdits } from "./widget";
+import { chooseWidgets, widgetHelp } from "./widget-picker";
 import tideSvg from "../icon.svg?raw";
 import { backLayer } from "./back";
 import { sortable } from "./sort";
@@ -10,10 +11,12 @@ import { editor } from "./editor";
 import { inksFor } from "./ink";
 import { level } from "./intensity";
 import { monthNav } from "./month-nav";
-import { addMonths, firstDay, firstMonth, editorDays, monthWeeks } from "./month";
+import { addMonths, daysIn, firstDay, firstMonth, editorDays, monthWeeks } from "./month";
 import { shift, summary, weekday, type History, type Status } from "./schedule";
-import { conflicts, colorVar, doneOf, live, read, toggle, increment, type Item, historyFor, logOf, updateItem } from "./store";
-import { effective, eventStats, habitDescription } from "./records";
+import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
+import { allowHistory, quickCount } from "./interactions";
+import { updateReminders } from "./reminders";
+import { effective, eventSummary, goalOn, habitDescription } from "./records";
 import { hosted, hostDialog, journal, popup } from "./journal";
 import { importHabits, exportHabits } from "./transfer";
 import { checkinGoals, insights, milestones, noteCard } from "./insights";
@@ -140,8 +143,10 @@ function animateCheck(b: HTMLButtonElement, before: HTMLButtonElement, date: str
   }
 }
 
-function check(item: Item, d: string) {
-  const saving = item.goal?.step ? increment(item, d) : toggle(item.id, d);
+async function check(item: Item, d: string, source: HTMLButtonElement) {
+  if (d !== today() && !await allowHistory(d)) return;
+  if (!source.isConnected) return;
+  const saving = item.goal?.step ? quickCount(item, d, () => redrawCheck(item)) : toggle(item.id, d);
   redrawCheck(item, d);
   saving.catch(() => {
     nt.ui.toast(tr("保存失败，请稍后重试", "Save failed. Try again later."));
@@ -156,7 +161,7 @@ function cell(item: Item, d: string, s: Status, mode: "home" | "month" | ((date:
   const quick = mode === "home" && !!item.goal?.step && !archived && s !== "skip" && s !== "inactive" && !conflict;
   const b = button(
     "",
-    () => (conflict || editDay || (!quick && (item.goal || entry?.note)) || s === "skip" || s === "inactive" ? open() : check(item, d)),
+    () => (conflict || editDay || (!quick && (item.goal || entry?.note)) || s === "skip" || s === "inactive" ? open() : check(item, d, b)),
     s,
   );
   b.dataset.date = d;
@@ -199,7 +204,7 @@ function cell(item: Item, d: string, s: Status, mode: "home" | "month" | ((date:
     statusName(s),
     quick && tr("轻点累加，长按修改", "Tap to add, hold to edit"),
     conflict && tr("有不同版本，点击选择", "Conflicting edits"),
-    entry?.value === undefined ? "" : entry.value + " " + item.goal?.unit,
+    entry?.value === undefined ? "" : entry.value + " " + goalOn(item, d)?.unit,
     entry?.note,
   ]
     .filter(Boolean)
@@ -397,7 +402,6 @@ function overview() {
     );
     name.dataset.habit = item.id;
     const label = el("span", "");
-    const unit = item.goal?.unit || tr("次", "");
     const subtitle = el("small");
     function updateSubtitle(h: History) {
       const pause = item.pauses?.at(-1);
@@ -405,7 +409,7 @@ function overview() {
       let stat = h.strength + "%";
       let empty = false;
       if (h.free) {
-        const totals = eventStats(logOf(item.id), now.slice(0, 7), now);
+        const totals = eventSummary(item, logOf(item.id), now.slice(0, 7), now, tr("次", ""));
         const key = item.homeStat ?? "monthly";
         if (key === "days") {
           empty = totals.days === null;
@@ -413,8 +417,8 @@ function overview() {
             tr("距上次 ", "") + totals.days + tr(" 天", "d ago");
         } else {
           const prefix = { monthly: tr("本月 ", "This month "), annual: tr("本年 ", "This year "), total: tr("累计 ", "Total ") };
-          empty = totals[key] === 0;
-          stat = prefix[key] + totals[key] + (unit ? " " + unit : "");
+          empty = totals[key] === "0" + (item.goal?.unit || tr("次", ""));
+          stat = prefix[key] + totals[key];
         }
       }
       const goal = item.goal;
@@ -711,7 +715,9 @@ function editCalendar(item: Item, period = month, selected = picked) {
       if (log[date]?.note) b.classList.add("has-note");
       b.classList.remove("annotated");
       if (!current.goal && status !== "skip" && !conflicts.has("d:" + item.id + ":" + date)) {
-        b.onclick = () => {
+        b.onclick = async () => {
+          if (date !== today() && !await allowHistory(date)) return;
+          if (!b.isConnected) return;
           const focus = document.activeElement === b;
           const saving = toggle(current.id, date);
           render(period, date);
@@ -803,13 +809,13 @@ function detail(item: Item) {
   top.append(label, habitAction(item));
   const metrics = el("div", "metrics");
   const weeks = plan.type === "weekly";
-  const events = h.free ? eventStats(log, month) : undefined;
+  const events = h.free ? eventSummary(item, log, month) : undefined;
   const unit = item.goal?.unit ?? "";
   metrics.classList.toggle("scheduled", !events);
   for (const [title, value] of events ? [
-    [unit ? tr("本月", "Month") : tr("本月次数", "Month"), events.monthly + unit],
-    [unit ? tr("本年", "Year") : tr("本年次数", "Year"), events.annual + unit],
-    [unit ? tr("累计", "Total") : tr("累计次数", "Total"), events.total + unit],
+    [unit ? tr("本月", "Month") : tr("本月次数", "Month"), events.monthly],
+    [unit ? tr("本年", "Year") : tr("本年次数", "Year"), events.annual],
+    [unit ? tr("累计", "Total") : tr("累计次数", "Total"), events.total],
     [tr("距上次", "Last"), events.days === null ? "—" : events.days === 0 ? tr("今天", "Today") : events.days + tr(" 天", "d")],
   ] as const : [
     [tr("实际打卡", "Check-ins"), stats.actual],
@@ -888,8 +894,10 @@ function detail(item: Item) {
     }),
   );
   card.append(top);
-  if (item.goal && !h.free)
-    card.append(el("div", "note", (item.goal.max ? "≤ " : "≥ ") + item.goal.target + " " + item.goal.unit));
+  const goalDate = picked?.startsWith(month) ? picked : today().startsWith(month) ? today() : month + "-" + daysIn(month);
+  const goal = goalOn(item, goalDate);
+  if (goal && !h.free)
+    card.append(el("div", "note", (goal.max ? "≤ " : "≥ ") + goal.target + " " + goal.unit));
   viewport.append(grid);
   card.append(metrics);
   const calendarBody = el("section", "detail-month");
@@ -949,10 +957,13 @@ async function load(maintainAfterRead = false) {
   if (refreshOverview) refreshOverview();
   else draw();
   if (maintainAfterRead) void maintain();
+  if (maintainAfterRead) void updateReminders();
 }
 async function showHostedDialog() {
   root.hidden = true;
   const args = nt.context.args as Record<string, string>;
+  if (args?.widgets === "help") return widgetHelp(root);
+  if (args?.widgets) return chooseWidgets(root, args.widgets === "single");
   if (args?.transfer === "import") return importHabits();
   if (args?.transfer === "export") return exportHabits();
   await read();

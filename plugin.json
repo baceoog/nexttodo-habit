@@ -13,8 +13,9 @@
   },
   "homepage": "https://github.com/baceoog/nexttodo-habit",
   "license": "MIT",
-  "version": "0.10.4",
+  "version": "0.10.5",
   "api": "1.6",
+  "permissions": ["notify"],
   "cards": { "css": "src/cards.css" },
   "dialogs": [{ "id": "checkin", "file": "index.html" }],
   "categories": [

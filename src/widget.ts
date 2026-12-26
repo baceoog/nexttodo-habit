@@ -1,19 +1,24 @@
 import { checkPath, pendingPath } from "./marks.ts";
 import type { Card } from "@nexttodo/plugin";
 import { today } from "./date.ts";
-import { independentToday, isFree } from "./records.ts";
+import { weekday } from "./schedule.ts";
+import { independentToday, planOn } from "./records.ts";
+import { syncReminders, updateReminders } from "./reminders.ts";
 import { afterWrite, conflicts, doneOf, historyFor, increment, live, logOf, read, toggle, type Item } from "./store.ts";
 
 export const widgetKey = "today-widget";
+export const singleKey = "single-widget";
+export const singleNames = ["single", "single2", "single3", "single4", "single5", "single6", "single7"];
 
 const cardName = "today";
 export function watchCardEdits() {
-  if (!nt.cards) return;
   let updates = Promise.resolve();
-  afterWrite.add(id => {
+  afterWrite.add((id, reminder) => {
+    if (reminder) void updateReminders();
+    if (!nt.cards) return;
     updates = updates.then(async () => {
-      const ids = await selectedIds();
-      if (ids.includes(id)) await publish(ids);
+      const [ids, single] = await Promise.all([selectedIds(), selectedSingle()]);
+      if (ids.includes(id) || single.includes(id)) await publish(ids, single);
     }).catch(() => {});
   });
 }
@@ -24,10 +29,28 @@ export async function selectedIds(): Promise<string[]> {
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
 }
 
+export async function selectedSingle(): Promise<string[]> {
+  const value = await nt.storage.get(singleKey);
+  const slots = Array.isArray(value) ? value : [value];
+  return singleNames.map((_, index) => {
+    const id = slots[index];
+    return typeof id === "string" && slots.indexOf(id) === index ? id : "";
+  });
+}
+
+export function assignSlots(previous: string[], selected: Set<string>) {
+  if (selected.size > singleNames.length) throw Error("Too many widgets");
+  const slots = singleNames.map((_, index) => selected.has(previous[index]) ? previous[index] : "");
+  for (const id of selected) if (!slots.includes(id)) slots[slots.indexOf("")] = id;
+  return slots;
+}
+
 function row(item: Item, date: string) {
   const { id, goal } = item;
+  const plan = planOn(item, date);
+  if (plan?.type === "weekdays" && !plan.days.includes(weekday(date))) return;
   const entry = logOf(id)[date];
-  const free = isFree(item, date);
+  const free = plan?.type === "free";
   const conflict = conflicts.has("d:" + id + ":" + date);
   const done = !conflict && doneOf(id).has(date);
   const paused = item.pauses?.some(p => p.from <= date && (!p.to || p.to >= date));
@@ -35,13 +58,14 @@ function row(item: Item, date: string) {
   const status = independentToday(item, date)
     ? entry?.flag === "auto" && !free ? "rest" : entry?.flag
     : historyFor(item, date).status(date);
-  if (status === "inactive" || status === "skip" || (status === "rest" && !done && entry?.value === undefined)) return;
+  if (status === "inactive" || status === "skip" || (status === "off" && !free) ||
+      (status === "rest" && !done && entry?.value === undefined)) return;
   const verb = goal ? (goal.step ? "add" : "") : done ? "clear" : "check";
   // Explicit intent and date make an old button harmless after midnight or a second tap.
   const action = !conflict && verb ? [verb, date, id, ...(goal?.step ? [goal.step] : [])].join(":") : "";
   const amount = entry?.value ?? 0;
   const progress = goal ? amount + (free ? "" : (goal.max ? "/≤" : "/≥") + goal.target) + goal.unit : "";
-  return { item, action, done, progress, conflict };
+  return { item, action, done, progress, conflict, free };
 }
 
 function rows(ids: string[], date: string) {
@@ -65,9 +89,11 @@ export function todayCard(ids: string[], date = today(), zh = nt.context.languag
   const entries = rows(ids, date);
   const title = zh ? "今日习惯" : "Today's habits";
   const total = entries.length;
-  const count = entries.filter(r => r.done).length;
-  const value = count + "/" + total;
-  const progress = total ? count / total : 0;
+  const scheduled = entries.filter(entry => !entry.free);
+  const count = scheduled.filter(entry => entry.done).length;
+  const flexible = total > 0 && !scheduled.length;
+  const value = flexible ? (zh ? "自由" : "Free") : count + "/" + scheduled.length;
+  const progress = scheduled.length ? count / scheduled.length : 0;
   const empty = zh ? "今天暂无可打卡习惯" : "No habits scheduled today";
   // The host reports button actions but no viewport size. Share overlapping rows across layouts.
   const visible = new Map<number, string[]>();
@@ -83,13 +109,16 @@ export function todayCard(ids: string[], date = today(), zh = nt.context.languag
     }
     if (size === activeSize && pages > 1) prefix += " · " + page + "/" + pages + (size === 5 ? "" : " ×" + size);
     if (pages === 1) return "";
-    function arrow(to: number, label: string, icon: string) {
+    function arrow(to: number, label: string) {
       if (to < 1 || to > pages) return '<span class="habit-arrow"></span>';
       const action = "page:" + date + ":" + to + (size === 5 ? "" : ":" + size);
+      const path = to < page ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7";
+      const icon = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="' + path +
+        '" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       return '<span class="habit-arrow" data-action="' + action + '" aria-label="' + label + '">' + icon + '</span>';
     }
-    return '<span class="habit-nav habit-page s' + size + '">' + arrow(page - 1, zh ? "上一页" : "Previous", "‹") +
-      page + '/' + pages + arrow(page + 1, zh ? "下一页" : "Next", "›") + '</span>';
+    return '<span class="habit-nav habit-page s' + size + '">' + arrow(page - 1, zh ? "上一页" : "Previous") +
+      page + '/' + pages + arrow(page + 1, zh ? "下一页" : "Next") + '</span>';
   }).join("");
   const body = [...visible.keys()].sort((a, b) => a - b).map(i => {
     const { item, action, done, progress, conflict } = entries[i];
@@ -107,14 +136,32 @@ export function todayCard(ids: string[], date = today(), zh = nt.context.languag
       '<span class="habit-act' + (done ? ' habit-done' : '') + '"' + attrs + '>' + symbol + '</span></div>';
   }).join("");
   const html = '<div class="habit-card"><div class="habit-head"><b class="habit-title">' + escape(title) + '</b>' + nav + '<b>' + value +
-    '</b></div><div class="habit-track"><div class="habit-fill" style="width:' + progress * 100 + '%"></div></div>' +
+    '</b></div><div class="habit-track' + (flexible ? ' habit-free' : '') + '"><div class="habit-fill" style="width:' + progress * 100 + '%"></div></div>' +
     '<div class="habit-list">' + (body || empty) + '</div></div>';
   const text = Array.from(prefix + " · " + (lines.join(" · ") || empty)).slice(0, 190).join("");
-  return { title, value, progress, text, html };
+  return { title, value, ...(flexible ? {} : { progress }), text, html };
 }
 
-export async function publish(ids: string[], action?: string) {
-  const previous = (await nt.cards.list()).find(c => c.name === cardName)?.card;
+export function singleCard(id: string, date = today(), zh = nt.context.language === "zh"): Card | null {
+  const item = live().find(habit => habit.id === id && !habit.archived);
+  if (!item) return null;
+  const data = row(item, date);
+  const name = Array.from(item.name).slice(0, 32).join("");
+  const title = name.replace(/[\r\n]+/g, " ").slice(0, 20).replace(/[\uD800-\uDBFF]$/, "");
+  const status = !data ? (zh ? "今日休息" : "Rest day") : data.conflict ? (zh ? "有冲突" : "Conflict") :
+    data.done ? (zh ? "已完成" : "Done") : data.free ? (zh ? "自由打卡" : "Free") : (zh ? "待打卡" : "Pending");
+  const detail = data?.progress && !data.conflict ? Array.from(data.progress).slice(0, 40).join("") : status;
+  const action = data?.action ? '<span class="habit-act' + (data.done ? " habit-done" : "") +
+    '" data-action="' + escape(data.action) + '" aria-label="' + (item.goal ? (zh ? "增加" : "Add") :
+      data.done ? (zh ? "撤销" : "Undo") : (zh ? "打卡" : "Check in")) + '">' + glyph(!!item.goal, data.done) + '</span>' : "";
+  const html = '<div class="habit-card habit-single"><div class="habit-info"><b class="habit-name">' + escape(name) +
+    '</b><span class="habit-amount">' + escape(detail) + '</span></div>' + action + '</div>';
+  return { title, value: status, text: date + " · " + name + " · " + detail, html };
+}
+
+export async function publish(ids: string[], single: string[], action?: string, cached?: { name: string; card: Card }[]) {
+  const cards = cached ?? await nt.cards.list();
+  const previous = cards.find(entry => entry.name === cardName)?.card;
   // A shared card must not flip languages on every refresh from a second device.
   const date = today();
   // The published page is shared by all views and expires at midnight.
@@ -130,26 +177,39 @@ export async function publish(ids: string[], action?: string) {
     }
   }
   const next = todayCard(ids, date, previous ? previous.title === "今日习惯" : undefined, anchor, size);
-  if (!next && !previous) return;
-  if (next && previous && (previous.text.slice(0, 10) > today() ||
-      (previous.text === next.text && previous.html === next.html && previous.value === next.value))) return;
-  await nt.cards.set(cardName, next);
+  const changes: Record<string, Card | null> = {};
+  function compare(name: string, before: Card | undefined, after: Card | null) {
+    if (before?.title !== after?.title || before?.text !== after?.text || before?.html !== after?.html || before?.value !== after?.value) changes[name] = after;
+  }
+  compare(cardName, previous, next);
+  singleNames.forEach((name, index) => {
+    const prior = cards.find(entry => entry.name === name)?.card;
+    const zh = prior?.value ? /[\u4e00-\u9fff]/.test(prior.value) : undefined;
+    compare(name, prior, single[index] ? singleCard(single[index], date, zh) : null);
+  });
+  const names = Object.keys(changes);
+  if (names.length === 1) await nt.cards.set(names[0], changes[names[0]]);
+  else if (names.length) await nt.cards.set(changes);
 }
 
-export async function refreshCard(event?: { card: string; action: string }) {
-  if (!nt.cards || (event && event.card !== cardName)) return;
-  const ids = await selectedIds();
+export async function refreshCard(event?: { card: string; action: string }, count = 1) {
+  if (!nt.cards || (event && event.card !== cardName && !singleNames.includes(event.card))) return;
+  const [ids, single, cards] = await Promise.all([selectedIds(), selectedSingle(), nt.cards.list()]);
+  const chosen = [...ids, ...single.filter(Boolean)];
   const date = today();
-  if (ids.length && !await read(ids, date)) return;
+  if (chosen.length && !await read(chosen, date)) return;
   if (today() !== date) return refreshCard();
-  if (event?.action.startsWith("page:")) return publish(ids, event.action);
+  if (event?.card === cardName && event.action.startsWith("page:")) return publish(ids, single, event.action, cards);
+  let reminders: Promise<void> | undefined;
   if (event) {
     const id = event.action.split(":")[2];
-    const match = ids.includes(id) && rows([id], date).find(r => r.action && r.action === event.action);
+    const selected = event.card === cardName ? ids.includes(id) : single[singleNames.indexOf(event.card)] === id;
+    const match = selected && rows([id], date).find(r => r.action && r.action === event.action);
     if (match) {
-      if (match.item.goal) await increment(match.item, date);
+      if (match.item.goal) await increment(match.item, date, count);
       else await toggle(match.item.id, date);
+      if (match.item.reminder) reminders = syncReminders(id).catch(() => {});
     }
   }
-  await publish(ids);
+  await Promise.all([publish(ids, single, undefined, cards), reminders]);
 }

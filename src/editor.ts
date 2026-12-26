@@ -6,6 +6,7 @@ import { today } from "./date";
 import { revise, type Plan } from "./schedule";
 import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
 import { backButton, button, groupCard, el, say, textEditor, tr, week, zh } from "./ui";
+import { canRemind } from "./reminders";
 
 export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const prior = item ? effective(item, logOf(item.id)) : [];
@@ -176,6 +177,23 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   goalBox.hidden = !numeric.checked;
   numeric.onchange = () => (goalBox.hidden = !numeric.checked);
   section(tr("记录方式", "Tracking")).append(mode, goalBox);
+  let reminder = item?.reminder;
+  if (canRemind() && typeof nt.ui.pickTime === "function") {
+    const label = tr("时间提醒", "Reminder time");
+    const off = tr("关闭", "Off");
+    const picker = button(reminder ?? off, async () => {
+      const time = await nt.ui.pickTime({ at: picker, value: reminder, optional: true });
+      if (time === null) return;
+      reminder = time || undefined;
+      picker.textContent = reminder ?? off;
+    });
+    picker.setAttribute("aria-label", label);
+    const line = el("div", "home-stat", label);
+    line.append(picker);
+    section(tr("打卡提醒", "Reminders")).append(line, el("small", "note", tr(
+      "按本地时间提醒，达标、请假或暂停时跳过。选择无时间可关闭。",
+      "Local time. Completed, skipped and paused days are excluded. Clear the time to turn off.")));
+  }
   const types = el("div", "plan-picker");
   types.lang = zh() ? "zh" : "en";
   const segmented = customElements.get("nt-segmented")
@@ -305,7 +323,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     }),
   );
   field(tr("统计起点（可选，始终允许补记）", "Statistics start (optional)"), starts, schedule);
-  if (item) schedule.append(el("div", "note", tr("更改计划仅从今天起生效。", "Schedule changes start today.")));
+  if (item) schedule.append(el("div", "note", tr("计划、目标值和达标条件的修改从今天起生效。", "Schedule, target and comparison changes apply from today.")));
   renderOptions();
   const error = el("div", "error");
   error.setAttribute("role", "alert");
@@ -339,6 +357,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       const opts = {
         ...descriptionChanges(item, description.value),
         group: group.value.trim(),
+        reminder,
         ...(type === "free" ? { homeStat, freeIcon } : {}),
         automatic,
         goal: numeric.checked ? {
@@ -402,7 +421,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       ),
     );
   const values = () => JSON.stringify([
-    homeStat, freeIcon,
+    homeStat, freeIcon, reminder,
     name.value, description.value, group.value, numeric.checked, color, type,
     numeric.checked && [unit.value, target.value, isMaximum(), quick.checked, quick.checked && step.value],
     type === "weekdays" && [...days].sort(),

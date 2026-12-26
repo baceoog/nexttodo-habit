@@ -40,6 +40,7 @@ function validate(habits: Habit[]) {
           "question",
           "rules",
           "goal",
+          "reminder",
           "group",
           "archived",
           "pauses",
@@ -57,13 +58,25 @@ function validate(habits: Habit[]) {
         (i.homeStat === undefined || homeStats.includes(i.homeStat)) &&
         (i.freeIcon === undefined || freeIcons.includes(i.freeIcon)) && bool(i.automatic),
     );
-    if (i.goal !== undefined)
+    if (i.reminder !== undefined) check(typeof i.reminder === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(i.reminder));
+    if (i.goal !== undefined) {
       check(
         obj(i.goal) &&
           typeof i.goal.unit === "string" &&
           typeof i.goal.max === "boolean" &&
           (i.goal.step === undefined || validStep(i.goal.step)) && Number.isFinite(i.goal.target),
       );
+      const history = i.goal.history;
+      if (history !== undefined) {
+        check(Array.isArray(history));
+        let previous = "";
+        for (const rule of history) {
+          check(obj(rule) && date(rule.before) && rule.before > previous && typeof rule.unit === "string" &&
+            typeof rule.max === "boolean" && Number.isFinite(rule.target));
+          previous = rule.before;
+        }
+      }
+    }
     if (i.pauses !== undefined)
       check(
         Array.isArray(i.pauses) &&

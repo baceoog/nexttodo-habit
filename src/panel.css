@@ -1,4 +1,6 @@
 @import "./selection.css";
+.count-undo { display:flex; align-items:center; justify-content:space-between; padding:0 var(--nt-space); overflow-wrap:anywhere; }
+.count-undo button { flex:none; min-height:44px; color:var(--nt-primary); }
 
 body {
   margin: 0;

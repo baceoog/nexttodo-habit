@@ -1,5 +1,7 @@
 import { maintain, due, bytes, type Batch, type Schedule } from "./archive";
-import { publish, selectedIds, widgetKey } from "./widget";
+import { selectedIds, selectedSingle } from "./widget";
+import { protectionKey } from "./interactions";
+import { updateReminders } from "./reminders";
 import "./style.css";
 import { hostDialog } from "./journal";
 import "./transfer.css";
@@ -44,33 +46,41 @@ function row(label: string, value: string) {
   return r;
 }
 
-function feedbackCard() {
-  const label = tr("打卡音效", "Check-in sound");
+function deviceSetting(key: string, label: string, description: string, initial: boolean) {
   const setting = el("nt-row", "", label);
-  const note = el("span", "", tr("仅对这台设备生效，开启后跟随应用音效设置。", "On this device only. When on, follows app sound settings."));
+  const note = el("span", "", description);
   note.slot = "sub";
-  const toggle = el("nt-switch");
-  toggle.slot = "end";
-  toggle.setAttribute("aria-label", label);
-  toggle.setAttribute("disabled", "");
-  nt.device.storage.get(soundKey).then(value => {
-    toggle.toggleAttribute("checked", value !== false);
-    toggle.removeAttribute("disabled");
-  }).catch(() => { note.textContent = tr("无法读取音效设置", "Couldn’t load sound settings"); });
-  toggle.addEventListener("change", async () => {
-    const enabled = toggle.hasAttribute("checked");
-    toggle.setAttribute("disabled", "");
+  const control = el("nt-switch");
+  control.slot = "end";
+  control.setAttribute("aria-label", label);
+  control.setAttribute("disabled", "");
+  nt.device.storage.get(key).then(value => {
+    control.toggleAttribute("checked", typeof value === "boolean" ? value : initial);
+    control.removeAttribute("disabled");
+  }).catch(() => { note.textContent = say().failed; });
+  control.addEventListener("change", async () => {
+    const enabled = control.hasAttribute("checked");
+    control.setAttribute("disabled", "");
     try {
-      await nt.device.storage.set(soundKey, enabled);
+      await nt.device.storage.set(key, enabled);
     } catch {
-      toggle.toggleAttribute("checked", !enabled);
+      control.toggleAttribute("checked", !enabled);
       nt.ui.toast(say().failed);
     } finally {
-      toggle.removeAttribute("disabled");
+      control.removeAttribute("disabled");
     }
   });
-  setting.append(note, toggle);
-  return card(tr("交互反馈", "Feedback"), setting);
+  setting.append(note, control);
+  return setting;
+}
+
+function feedbackCard() {
+  const group = card(tr("交互反馈", "Feedback"));
+  if (typeof nt.ui.sound === "function") group.append(deviceSetting(soundKey, tr("打卡音效", "Check-in sound"),
+    tr("仅对这台设备生效，开启后跟随应用音效设置。", "On this device only. When on, follows app sound settings."), true));
+  group.append(deviceSetting(protectionKey, tr("历史打卡保护", "Protect past check-ins"),
+    tr("仅在这台设备上，修改过去日期的记录前需要确认。", "Confirm changes to past dates on this device."), false));
+  return group;
 }
 
 let storageRevision = 0;
@@ -199,97 +209,44 @@ function statsGuide() {
 }
 
 let saved: string[] = [];
-let draft: string[] | undefined;
-let writing = false;
-let saveTimer = 0;
-let editRevision = 0;
+let single: string[] = [];
 let syncSelection = () => {};
 
-function save(next: string[]) {
-  editRevision++;
-  draft = next;
-  syncSelection();
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(flushSelection, 300);
-}
-
-async function flushSelection() {
-  clearTimeout(saveTimer);
-  saveTimer = 0;
-  if (writing || !draft) return;
-  const next = draft;
-  writing = true;
-  try {
-    await nt.storage.set(widgetKey, next);
-    saved = next;
-    if (draft === next) {
-      try {
-        await publish(next);
-      } catch {
-        nt.ui.toast(tr("选择已保存，卡片将在后台重试更新", "Saved. Card refresh will retry in the background."));
-      }
-    }
-  } catch {
-    if (draft === next) nt.ui.toast(say().failed);
-  } finally {
-    writing = false;
-    editRevision++;
-    // A later tap owns the UI, even if this write failed.
-    if (draft === next) {
-      draft = undefined;
-      syncSelection();
-    } else if (!saveTimer) void flushSelection();
-  }
-}
-
-window.addEventListener("pagehide", flushSelection);
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) void flushSelection();
-});
-
 function widgetSettings(group: HTMLElement) {
-  const items = live().filter(item => !item.archived);
-  const selected = new Set<string>();
-  const note = el("nt-row", "", tr(
-    "每页按组件高度显示 1 至 7 项，点箭头翻页。选中后，名称和今日进度将同步到插件卡片，可在桌面展示。取消全部选择可移除卡片。",
-    "One to seven per page depending on height. Tap the arrows to navigate. Names and progress sync to plugin cards and can appear on your desktop. Deselect all to remove the card."));
-  const hint = el("span", "", tr("在 NextTodo 的「插件卡片」中选择「今日习惯」。Windows 和 Android 上直接打卡及翻页需要接口 1.7。",
-    "Choose Today's habits under Plugin cards. Check-ins and paging require API 1.7 on Windows and Android."));
-  hint.slot = "sub";
-  note.append(hint);
-  group.append(note);
-  const switches = new Map<string, HTMLElement>();
-  const all = button(tr("全选", "Select all"), () => save(items.map(item => item.id)));
-  const clear = button(tr("取消全选并移除卡片", "Clear selection and remove card"), () => save([]));
-  if (items.length) group.append(all);
-  group.append(clear);
-  syncSelection = () => {
-    const ids = draft ?? saved;
-    selected.clear();
-    for (const id of ids) if (switches.has(id)) selected.add(id);
-    all.disabled = selected.size === items.length;
-    clear.disabled = !ids.length;
-    for (const [id, control] of switches) {
-      control.toggleAttribute("checked", selected.has(id));
-    }
-  };
-  for (const item of items) {
-    const line = el("nt-row", "", item.name);
-    const control = el("nt-switch");
-    control.slot = "end";
-    control.setAttribute("aria-label", item.name);
-    switches.set(item.id, control);
-    control.addEventListener("change", () => {
-      const next = new Set(selected);
-      if (control.hasAttribute("checked")) next.add(item.id);
-      else next.delete(item.id);
-      void save([...next]);
-    });
-    line.append(control);
-    group.append(line);
+  const title = tr("小组件使用说明", "Widget help");
+  const info = button("", () => hostDialog(title, { widgets: "help" }, draw), "widget-info");
+  info.setAttribute("aria-label", title);
+  info.setAttribute("aria-haspopup", "dialog");
+  info.innerHTML = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6m0-10v.5"/></svg>';
+  group.after(info);
+  function entry(label: string, widgets: string) {
+    const row = el("nt-row");
+    const content = el("span", "transfer-link", label);
+    const icon = widgets === "today"
+      ? '<path d="m3 6 1.5 1.5L7.5 4M11 6h10M3 12l1.5 1.5L7.5 10M11 12h10M3 18l1.5 1.5L7.5 16M11 18h10"/>'
+      : '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>';
+    content.insertAdjacentHTML("afterbegin", '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + icon + '</svg>');
+    row.append(content);
+    row.setAttribute("aria-haspopup", "dialog");
+    row.setAttribute("clickable", "");
+    row.setAttribute("chevron", "");
+    const summary = el("span", "note");
+    summary.slot = "end";
+    row.append(summary);
+    row.onclick = () => hostDialog(label, { widgets }, () => void reload().catch(() => nt.ui.toast(say().failed)));
+    group.append(row);
+    return summary;
   }
+  const today = entry(tr("今日习惯", "Today's habits"), "today");
+  const separate = entry(tr("独立习惯卡片", "Individual habit cards"), "single");
+  syncSelection = () => {
+    const active = new Set(live().filter(item => !item.archived).map(item => item.id));
+    const total = saved.filter(id => active.has(id)).length;
+    const count = single.filter(id => active.has(id)).length;
+    today.textContent = tr("已选 " + total + " 项", total + " selected");
+    separate.textContent = tr("已选 " + count + "/7 项", count + "/7 selected");
+  };
   syncSelection();
-  if (!items.length) group.append(el("nt-row", "", tr("暂无可选习惯", "No active habits")));
 }
 
 let layout = "";
@@ -308,7 +265,7 @@ function draw() {
   clearTimeout(storageTimer);
   const t = say();
   const trash = card(t.trash);
-  const list = trashed();
+  const list = trashed().filter(item => daysLeft(item) > 0);
   if (!list.length) trash.append(el("nt-row", "", t.none));
   for (const item of list) {
     const r = el("nt-row");
@@ -321,7 +278,10 @@ function draw() {
     const b = el("nt-button", "", t.restore);
     b.slot = "end";
     b.setAttribute("variant", "tonal");
-    b.addEventListener("click", () => void restoreItem(item).then(draw, () => nt.ui.toast(t.failed)));
+    b.addEventListener("click", () => void restoreItem(item).then(draw, () => {
+      nt.ui.toast(daysLeft(item) ? t.failed : tr("恢复期限已过", "The recovery period has ended"));
+      void reload().catch(() => nt.ui.toast(t.failed));
+    }));
     r.append(name, sub, b);
     trash.append(r);
   }
@@ -358,11 +318,13 @@ function draw() {
   help.append(markGuide());
   box.replaceChildren(stats, transfers, storage, trash, help, statsGuide());
   if (nt.cards) {
-    const widget = card(tr("桌面小组件 · 今日习惯", "Widget · Today's habits"));
-    stats.after(widget);
+    const section = el("section", "widget-settings");
+    const widget = card(tr("桌面小组件", "Desktop widgets"));
+    section.append(widget);
+    stats.after(section);
     widgetSettings(widget);
   }
-  if (nt.device?.storage && typeof nt.ui.sound === "function") storage.before(feedbackCard());
+  if (nt.device?.storage) storage.before(feedbackCard());
   void storageInfo(storage).catch(() => (storage.textContent = say().failed));
 }
 
@@ -370,10 +332,11 @@ let refresh = 0;
 let reloadRevision = 0;
 async function reload() {
   const request = ++reloadRevision;
-  const revision = editRevision;
-  const [current, ids] = await Promise.all([read(), nt.cards ? selectedIds() : []]);
+  const [current, ids, picked] = await Promise.all([read(), nt.cards ? selectedIds() : [], nt.cards ? selectedSingle() : []]);
   if (!current || request !== reloadRevision) return;
-  if (!draft && revision === editRevision) saved = ids;
+  single = picked;
+  void updateReminders();
+  saved = ids;
   draw();
 }
 nt.on("data", () => {

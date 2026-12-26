@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eventStats, history, type Item } from "../src/records.ts";
+import { eventStats, eventSummary, history, type Item } from "../src/records.ts";
 import { revise } from "../src/schedule.ts";
 
 const item: Item = { id: "a", name: "Trips", color: "chart-1", order: 1, createdAt: 1,
@@ -14,6 +14,13 @@ test("free days never settle or become pending, including backfills", () => {
   assert.equal(h.results.size, 0);
   assert.equal(h.bestRuns.length, 0);
   assert.equal(h.strength, 0);
+});
+test("summary groups totals by the recorded unit without converting past values", () => {
+  const water = { ...item, goal: { target: 500, unit: "ml", max: false,
+    history: [{ before: "2026-12-10", target: 8, unit: "杯", max: false }] } };
+  const stats = eventSummary(water, { "2026-12-09": { value: 2 }, "2026-12-10": { value: 500 },
+    "2026-11-11": { value: 0.5 }, "2026-12-15": { value: 700 } }, "2026-12", "2026-12-10");
+  assert.deepEqual(stats, { monthly: "2杯 · 500ml", annual: "2.5杯 · 500ml", total: "2.5杯 · 500ml", days: 0 });
 });
 test("sum daily totals across months and years, excluding notes and future dates", () => {
   assert.deepEqual(eventStats({

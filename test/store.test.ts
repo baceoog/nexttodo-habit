@@ -4,15 +4,102 @@ import {
   moveItem,
   addItem,
   doneOf,
+  conflicts,
+  increment,
   live,
+  logOf,
   read,
   record,
   removeItem,
   restoreItem,
   toggle,
+  tidy,
   trashed,
   updateItem,
 } from "../src/store.ts";
+import { compact } from "../src/archive.ts";
+import { snapshot } from "../src/backup.ts";
+
+function memoryStore() {
+  const data = new Map<string, unknown>();
+  const storage = {
+    keys: async () => [...data.keys()],
+    get: async (key: string) => structuredClone(data.get(key)),
+    set: async (key: string, value: unknown) => { data.set(key, structuredClone(value)); },
+    remove: async (key: string) => { data.delete(key); },
+  };
+  Object.assign(globalThis, { nt: { storage } });
+  return data;
+}
+
+test("concurrent taps merge once, even with common ancestry, rapid taps, late sync and compaction", async () => {
+  const data = memoryStore();
+  const date = "2026-01-01";
+  data.set("item:h", { name: "Water", color: "chart-1", order: 1, createdAt: 1,
+    goal: { target: 8, max: false, unit: "cup", step: 1 } });
+  data.set("e:h:" + date + ":base", { value: 4, note: "keep" });
+  const fork = async (taps: number) => {
+    const original = new Map(data);
+    await read();
+    await Promise.all(Array.from({ length: taps }, () => increment(live()[0], date)));
+    const edits = [...data].filter(([key]) => !original.has(key));
+    for (const [key] of edits) data.delete(key);
+    return edits;
+  };
+  const join = (...branches: [string, unknown][][]) => {
+    for (const [key, value] of branches.flat()) data.set(key, value);
+  };
+  const first = await fork(1);
+  const second = await fork(1);
+  join(first, second);
+  await read();
+  assert.deepEqual(logOf("h")[date], { value: 6, note: "keep" });
+  assert.equal(conflicts.size, 0);
+  await increment(live()[0], date);
+  const third = await fork(3);
+  const fourth = await fork(1);
+  const late = await fork(2);
+  join(third, fourth);
+  await read();
+  assert.equal(logOf("h")[date].value, 11);
+  await increment(live()[0], date);
+  await compact("2026-06-30", true);
+  join(late);
+  await read();
+  assert.deepEqual(logOf("h")[date], { value: 14, note: "keep" });
+  assert.equal(conflicts.size, 0);
+  assert.deepEqual((await snapshot())[0].log[date], { value: 14, note: "keep" });
+  const concurrent = await fork(1);
+  await read();
+  await record(live()[0], date, { value: 3, note: "manual" });
+  join(concurrent);
+  await read();
+  assert.equal(conflicts.size, 1);
+  await assert.rejects(snapshot(), /conflicting/);
+});
+
+test("expired trash cannot be restored mid-cleanup and stale cleanup skips recovered items", async () => {
+  const data = memoryStore();
+  const old = { name: "Walk", color: "chart-1", order: 1, createdAt: 1, deletedAt: Date.now() - 8 * 86400000 };
+  data.set("item:expired", old);
+  for (let day = 10; day < 25; day++) data.set("c:expired:2026-01-" + day, true);
+  data.set("item:recent", { ...old, deletedAt: Date.now() - 86400000 });
+  data.set("c:recent:2026-01-01", true);
+  await read();
+  await tidy(10);
+  await read();
+  const expired = trashed().find(item => item.id === "expired")!;
+  assert.equal(doneOf("expired").size, 5);
+  await assert.rejects(restoreItem(expired));
+  await restoreItem(trashed().find(item => item.id === "recent")!);
+  await read();
+  assert.equal(doneOf("recent").size, 1);
+  data.set("item:expired", { ...old, deletedAt: undefined });
+  await tidy(10);
+  await read();
+  assert.equal(doneOf("expired").size, 5);
+  assert.equal(live().length, 2);
+});
 
 test("schedule survives persistence, synchronization, rename, trash and restore", async () => {
   const db = new Map<string, unknown>();

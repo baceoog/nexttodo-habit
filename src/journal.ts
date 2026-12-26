@@ -1,8 +1,9 @@
 import { backLayer, guardChanges } from "./back";
 import { today } from "./date";
+import { allowHistory } from "./interactions";
 import { read, observed, conflicts, logOf, record, type Item } from "./store";
 import { button, el, textEditor, tr } from "./ui";
-import { isFree, type Entry } from "./records";
+import { goalOn, isFree, type Entry } from "./records";
 import "./journal.css";
 
 export function popup(title: string, dismiss?: () => void) {
@@ -90,15 +91,16 @@ export function journal(item: Item, date: string, refresh: () => void) {
   input.oninput = () => {
     if (choice !== "done") (actions.firstElementChild as HTMLButtonElement).click();
   };
-  if (item.goal) {
+  const goal = goalOn(item, date);
+  if (goal) {
     const label = el(
       "label",
       "",
-      isFree(item, date) ? tr("当日总量 ", "Daily total ") + item.goal.unit : tr("实际数值 · 目标 ", "Value · target ") +
-        (item.goal.max ? "≤ " : "≥ ") +
-        item.goal.target +
+      isFree(item, date) ? tr("当日总量 ", "Daily total ") + goal.unit : tr("实际数值 · 目标 ", "Value · target ") +
+        (goal.max ? "≤ " : "≥ ") +
+        goal.target +
         " " +
-        item.goal.unit,
+        goal.unit,
     );
     label.append(input);
     dialog.append(label);
@@ -114,6 +116,7 @@ export function journal(item: Item, date: string, refresh: () => void) {
     if (busy) return;
     busy = true;
     try {
+      if (date !== today() && !await allowHistory(date)) return;
       await record(item, date, entry, parents);
       dialog.close();
       refresh();

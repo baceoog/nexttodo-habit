@@ -1,13 +1,15 @@
 .habit-card {background:var(--nt-surface, var(--nt-background, #121212));color:var(--nt-text);height:100%;box-sizing:border-box}
 .habit-head,.habit-row,.habit-nav,.habit-act,.habit-arrow {display:flex;align-items:center}
-.habit-head {justify-content:space-between;gap:4px;height:34px}
+.habit-head {justify-content:space-between;gap:4px;height:44px}
 .habit-title,.habit-name,.habit-amount {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .habit-nav,.habit-act,.habit-arrow {flex:none;justify-content:center}
-.habit-arrow {width:32px;height:34px;font-size:22px;color:var(--nt-primary)}
-.habit-nav {font-size:13px}
+.habit-arrow {width:44px;height:44px;color:var(--nt-primary)}
+.habit-arrow svg {background:var(--nt-surface-container);border-radius:50%;padding:5px}
+.habit-nav {font-size:13px;gap:3px;font-weight:600}
 .habit-track {background:var(--nt-surface-high);margin:4px 0;height:4px}
 .habit-fill {background:var(--nt-primary);height:100%}
-.habit-list {display:flex;flex-direction:column;height:calc(100% - 46px)}
+.habit-free {visibility:hidden}
+.habit-list {display:flex;flex-direction:column;height:calc(100% - 56px)}
 .habit-row {flex:1 0 40px;min-height:40px;max-height:56px;gap:7px}
 .habit-info {flex:1;min-width:0;display:flex;align-items:center;gap:5px}
 .habit-name {flex:1;font-weight:500}
@@ -23,10 +25,13 @@
 @media (min-height:350px) {.habit-page {display:none} .s7 {display:flex}}
 @media (max-height:109px) {
   .habit-track {display:none}
-  .habit-head {height:30px}
-  .habit-list {height:calc(100% - 30px)}
+  .habit-list {height:calc(100% - 44px)}
 }
-@media (max-height:93px) {.habit-row {display:none}}
+@media (max-height:83px) {
+  .habit-head,.habit-arrow {height:36px}
+  .habit-list {height:calc(100% - 36px)}
+  .habit-row {min-height:36px;flex-basis:36px}
+}
 @container (max-width:240px) {
   .habit-info {display:block;line-height:18px}
   .habit-name,.habit-amount {display:block;max-width:100%}
@@ -35,7 +40,19 @@
 }
 @container (max-width:156px) {
   .habit-nav {font-size:11px}
-  .habit-arrow {width:25px}
+  .habit-nav {gap:0}
+  .habit-arrow {width:34px}
+  .habit-arrow svg {padding:3px}
   .habit-dot {display:none}
-  .habit-head {font-size:12px}
+  .habit-head {font-size:12px;gap:1px}
 }
+@container (max-width:132px) {
+  .habit-arrow {width:31px}
+  .habit-head > b:last-child {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+.habit-single {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 6px}
+.habit-single .habit-info {display:block;line-height:1.4}
+.habit-single .habit-name,.habit-single .habit-amount {display:block;max-width:100%}
+.habit-single .habit-name {font-size:17px;font-weight:600}
+.habit-single .habit-amount {font-size:14px;color:var(--nt-text-variant)}
+.habit-single .habit-act {width:44px;height:44px}

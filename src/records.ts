@@ -4,7 +4,21 @@ import { evaluate, rulesFor, shift, type Rule } from "./schedule.ts";
 
 export type Entry = { value?: number; flag?: "yes" | "no" | "auto" | "skip"; note?: string };
 export type Log = Record<string, Entry>;
-export type Goal = { unit: string; target: number; max: boolean; step?: number };
+type Threshold = { unit: string; target: number; max: boolean };
+export type Goal = Threshold & { step?: number; history?: (Threshold & { before: string })[] };
+
+export function goalOn(item: Item, date: string): Threshold | undefined {
+  return item.goal?.history?.find(rule => date < rule.before) ?? item.goal;
+}
+
+export function reviseGoal(previous: Goal, next: Goal, date: string): Goal {
+  const { unit, target, max } = previous;
+  const history = previous.history?.slice() ?? [];
+  if (unit !== next.unit || target !== next.target || max !== next.max) {
+    if (!history.some(rule => rule.before >= date)) history.push({ before: date, unit, target, max });
+  }
+  return history.length ? { ...next, history } : next;
+}
 export function validStep(step: number) {
   return step > 0 && Number.isSafeInteger(Math.round(step * 1000)) && Math.round(step * 1000) / 1000 === step;
 }
@@ -28,6 +42,7 @@ export type Item = {
   freeIcon?: FreeIcon;
   archived?: boolean;
   goal?: Goal;
+  reminder?: string;
   pauses?: { from: string; to?: string }[];
   origin?: string;
   base?: string;
@@ -73,9 +88,13 @@ export function independentToday(item: Item, date: string) {
   return rule.from <= date && (rule.plan.type === "daily" || rule.plan.type === "free");
 }
 
-export function isFree(item: Item, date: string) {
+export function planOn(item: Item, date: string) {
   const rules = item.rules;
-  return (rules?.filter(r => r.from <= date).at(-1) ?? rules?.[0])?.plan.type === "free";
+  return (rules?.filter(rule => rule.from <= date).at(-1) ?? rules?.[0])?.plan;
+}
+
+export function isFree(item: Item, date: string) {
+  return planOn(item, date)?.type === "free";
 }
 
 export function eventStats(log: Log, month: string, now = today()) {
@@ -93,10 +112,25 @@ export function eventStats(log: Log, month: string, now = today()) {
     days: last ? (Date.parse(now) - Date.parse(last)) / 86400000 : null };
 }
 
+export function eventSummary(item: Item, log: Log, month: string, now = today(), fallback = "") {
+  const groups = new Map<string, Log>();
+  for (const [date, entry] of Object.entries(log)) {
+    const unit = goalOn(item, date)?.unit || fallback;
+    if (!groups.has(unit)) groups.set(unit, {});
+    groups.get(unit)![date] = entry;
+  }
+  const stats = [...groups].map(([unit, entries]) => ({ unit, ...eventStats(entries, month, now) }));
+  const totals = (key: "monthly" | "annual" | "total") =>
+    stats.filter(group => group[key]).map(group => group[key] + group.unit).join(" · ") || "0" + (goalOn(item, now)?.unit || fallback);
+  const days = stats.flatMap(group => group.days === null ? [] : [group.days]);
+  return { monthly: totals("monthly"), annual: totals("annual"), total: totals("total"), days: days.length ? Math.min(...days) : null };
+}
+
 export function achieved(item: Item, e: Entry, date?: string) {
   if (item.goal && date && isFree(item, date)) return (e.value ?? 0) > 0;
-  if (item.goal)
-    return e.value !== undefined && (item.goal.max ? e.value <= item.goal.target : e.value >= item.goal.target);
+  const goal = date ? goalOn(item, date) : item.goal;
+  if (goal)
+    return e.value !== undefined && (goal.max ? e.value <= goal.target : e.value >= goal.target);
   return e.flag === "yes";
 }
 export function effective(item: Item, log: Log, now = today()) {

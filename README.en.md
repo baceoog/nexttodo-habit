@@ -79,15 +79,21 @@ Choose **Flexible** for occasional events such as trips, haircuts or movie night
 
 Tap the gear to manage backups, check storage usage and review check-in symbols.
 
+Enable **Protect past check-ins** to confirm edits to past dates on this device. Quick counts on Home and Next can be undone for five seconds. Today's habits counts only scheduled goals in its progress. Choose up to seven **Individual habit cards**. Search or filter habits in either selector and tap **Done** to save. Choose each card by habit name on the desktop.
+
 Use the system back gesture, Back button or desktop breadcrumbs on supported versions of NextTodo. Leaving an edited habit or note prompts you before discarding unsaved changes.
 
 Choose **Export habits**, select a full backup or Loop CSV and tap **Save ZIP**. On supported devices, choose **Share backup** to select a recipient in the system share sheet. This version requires NextTodo plugin API 1.6 or later. Full backups include archived habits, schedules, entries and notes, excluding trash and app settings. Keep the unencrypted ZIP private. Loop CSV cannot represent every schedule.
 
 **Import habits** detects both ZIP formats and skips duplicate names by default. Full backups also support merging missing dates for unique matches with the same name and unit, or replacing all habits after confirmation. Originals stay in trash for seven days. Sync all devices and back up first. Keep the page open and avoid concurrent edits during restore.
 
-Habit Tracker requests no extra permissions, reads no NextTodo tasks and contacts no third-party services. NextTodo stores your records and manages sync. Keep personal logs and backups out of public issues.
+Habit Tracker reads no NextTodo tasks and contacts no third-party services. NextTodo stores your records and manages sync. Keep personal logs and backups out of public issues.
 
 Storage settings show usage and offer quarterly or manual compression. The most recent 30 days stay uncompressed. Older new entries are grouped by quarter. Compression does not encrypt records. If offline edits conflict, open the date and choose which version to keep.
+
+## Permissions
+
+Notifications (`notify`) are for optional check-in reminders. Choose one local time per habit in the editor. Reminders show the habit name and skip completed, excused, paused or archived habits. The plugin schedules the nearest 20 reminders within seven days. Reopen the app to refill the queue after a long absence.
 
 <!-- github -->
 ## Development
