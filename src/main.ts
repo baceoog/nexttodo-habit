@@ -960,10 +960,10 @@ async function load(maintainAfterRead = false) {
   if (maintainAfterRead) void updateReminders();
 }
 async function showHostedDialog() {
-  root.hidden = true;
   const args = nt.context.args as Record<string, string>;
   if (args?.widgets === "help") return widgetHelp(root);
-  if (args?.widgets) return chooseWidgets(root, args.widgets === "single");
+  if (args?.widgets) return chooseWidgets(root, args);
+  root.hidden = true;
   if (args?.transfer === "import") return importHabits();
   if (args?.transfer === "export") return exportHabits();
   await read();

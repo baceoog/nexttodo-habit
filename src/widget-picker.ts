@@ -1,9 +1,10 @@
 import { backLayer, guardChanges } from "./back";
-import { colorVar, live, read } from "./store";
+import { colorVar, live, read, type Item } from "./store";
 import { button, el, groupCard, tr } from "./ui";
 import { assignSlots, publish, selectedIds, selectedSingle, singleKey, singleNames, widgetKey } from "./widget";
 
 export function widgetHelp(root: HTMLElement) {
+  document.documentElement.classList.add("widget-dialog");
   root.className = "widget-guide";
   root.hidden = false;
   for (const [heading, description] of [
@@ -19,10 +20,29 @@ export function widgetHelp(root: HTMLElement) {
   root.append(button(tr("知道了", "Got it"), () => nt.ui.close(), "primary"));
 }
 
-export async function chooseWidgets(root: HTMLElement, separate: boolean) {
-  const original = await (separate ? selectedSingle() : selectedIds());
-  if (!await read()) return;
-  const items = live().filter(item => !item.archived);
+type PickerData = { items: Pick<Item, "id" | "name" | "group" | "color">[]; original: string[] };
+
+export async function chooseWidgets(root: HTMLElement, args: Record<string, string>) {
+  const separate = args.widgets === "single";
+  document.documentElement.classList.add("widget-dialog");
+  root.className = "widget-picker";
+  root.style.setProperty("--picker-height", Math.min(520, 220 + Math.max(3, Number(args.count ?? 6)) * 50) + "px");
+  root.hidden = false;
+  let data: PickerData;
+  if (args.snapshot) data = JSON.parse(args.snapshot);
+  else {
+    const loading = el("div", "widget-empty", tr("正在加载习惯…", "Loading habits…"));
+    root.replaceChildren(loading);
+    try {
+      const [original, current] = await Promise.all([separate ? selectedSingle() : selectedIds(), read()]);
+      if (!current) throw Error("Stale selection");
+      data = { original, items: live().filter(item => !item.archived) };
+    } catch {
+      loading.replaceChildren(button(tr("加载失败，点击重试", "Retry loading"), () => chooseWidgets(root, args)));
+      return;
+    }
+  }
+  const { items, original } = data;
   const active = new Set(items.map(item => item.id));
   const initial = new Set(original.filter(id => active.has(id)));
   const selected = new Set(initial);
@@ -60,9 +80,6 @@ export async function chooseWidgets(root: HTMLElement, separate: boolean) {
   const empty = el("div", "widget-empty");
   empty.setAttribute("role", "status");
   root.replaceChildren(toolbar, list, footer);
-  root.className = "widget-picker";
-  root.style.setProperty("--picker-height", Math.min(520, 220 + Math.max(3, items.length) * 50) + "px");
-  root.hidden = false;
   const groups = new Map<string, typeof items>();
   for (const item of items) {
     const group = item.group || tr("未分组", "Ungrouped");

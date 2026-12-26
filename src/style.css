@@ -891,6 +891,8 @@ button.detail-back:not([data-look="glass"]):active::before {
   background:transparent; color:var(--nt-text-variant);
 }
 .widget-settings .widget-info:active { background:var(--nt-press); }
+html.widget-dialog { background-color:var(--nt-surface); }
+.widget-picker > .widget-empty { grid-row:1 / -1; }
 .widget-guide { padding:8px 18px 18px; gap:12px; }
 .widget-guide strong { display:block; font-size:15px; font-weight:600; line-height:1.4; }
 .widget-guide p { margin:4px 0 0; color:var(--nt-text-variant); font-size:14px; font-weight:400; line-height:1.55; }

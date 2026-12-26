@@ -233,7 +233,13 @@ function widgetSettings(group: HTMLElement) {
     const summary = el("span", "note");
     summary.slot = "end";
     row.append(summary);
-    row.onclick = () => hostDialog(label, { widgets }, () => void reload().catch(() => nt.ui.toast(say().failed)));
+    row.onclick = () => {
+      const items = live().filter(item => !item.archived).map(({ id, name, group, color }) => ({ id, name, group, color }));
+      const snapshot = JSON.stringify({ items, original: widgets === "single" ? single : saved });
+      const args: Record<string, string> = { widgets, count: String(items.length) };
+      if (new TextEncoder().encode(JSON.stringify(snapshot)).length < 96000) args.snapshot = snapshot;
+      hostDialog(label, args, () => void reload().catch(() => nt.ui.toast(say().failed)));
+    };
     group.append(row);
     return summary;
   }
