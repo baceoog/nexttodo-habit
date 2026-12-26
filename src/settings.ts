@@ -186,8 +186,8 @@ function statsGuide() {
       "首页的百分比反映近期坚持程度，跨月保留。从 0% 开始，每次结算保留原强度的 95%，达标再加 5 个百分点。休息、请假和待打卡不影响强度。",
       "The home percentage carries across months. Starting at 0%, each settled result keeps 95% of the previous score and adds 5 percentage points for a success. Rest, skipped and pending days have no effect.")],
     [tr("本月达标率", "Month rate"), tr(
-      "所选月份的达标次数 ÷ 已结算次数。比如达标 9 次、漏打 1 次，达标率为 90%。每周目标按周结算，尚无结果时显示 —。",
-      "Successes divided by settled results in the selected month. Nine successes and one miss give 90%. Weekly goals count once per week. A dash means no results yet.")],
+      "所选月份的达标次数 ÷ 已结算次数。比如达标 9 次、漏打 1 次，达标率为 90%。每周目标每周结算一次，计入该周周日所在的月份。尚无结果时显示 —。",
+      "Successes divided by settled results in the selected month. Nine successes and one miss give 90%. Each weekly goal counts once, in the month containing that week's Sunday. A dash means no results yet.")],
     [tr("实际打卡", "Check-ins"), tr(
       "所选月份实际完成打卡的天数，包含额外打卡。自动覆盖的休息日不计入。",
       "Days checked in during the selected month, including extra check-ins. Covered rest days do not count.")],

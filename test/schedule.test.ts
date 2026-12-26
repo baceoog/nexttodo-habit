@@ -96,6 +96,66 @@ test("fixed and rolling diverge after late completion", () => {
   assert.equal(rolling.status(date(7)), "rest");
   assert.equal(rolling.status(date(8)), "pending");
 });
+test("a weekly target edit preserves a completed week and applies next Monday", () => {
+  const rules = revise([{ from: start, plan: weekly }], { type: "weekly", target: 1 }, date(5));
+  const checks = hits(1, 2, 3, 4, 5, 8);
+  const h = evaluate(rules, checks, date(8));
+  assert.deepEqual([...h.results], [[date(4), true], [date(8), true]]);
+  assert.equal(h.status(date(5)), "extra");
+  assert.equal(h.streak, 2);
+  assert.equal(h.best, 2);
+  assert.equal(h.progress, "1/1");
+});
+
+test("weekly edits count earlier hits, preserve success and recompute on undo", () => {
+  const lower = revise([{ from: start, plan: weekly }], { type: "weekly", target: 2 }, date(4));
+  const rules = revise(lower, { type: "weekly", target: 3 }, date(5));
+  const h = evaluate(rules, hits(1, 2), date(7));
+  assert.equal(h.progress, "2/2");
+  assert.deepEqual([...h.results], [[date(2), true]]);
+  assert.equal(evaluate(rules, hits(1), date(7)).progress, "1/3");
+  assert.deepEqual([...evaluate(rules, hits(1), date(8)).results], [[date(7), false]]);
+});
+
+test("a target change across a month boundary keeps one settlement on the original hit date", () => {
+  const rules = revise([{ from: "2026-09-28", plan: { type: "weekly", target: 2 } }],
+    { type: "weekly", target: 1 }, "2026-10-02");
+  const checks = new Set(["2026-09-29", "2026-10-01", "2026-10-02"]);
+  const h = evaluate(rules, checks, "2026-10-04");
+  assert.deepEqual([...h.results], [["2026-10-01", true]]);
+  assert.equal(h.streak, 1);
+  assert.equal(summary(h, "2026-09", checks).total, 0);
+  assert.equal(summary(h, "2026-10", checks).total, 1);
+});
+
+test("backfilling and undoing a cross-month week only move the actual achievement date", () => {
+  const rules = [{ from: "2026-09-28", plan: { type: "weekly", target: 2 } as const }];
+  const checks = new Set(["2026-09-29", "2026-10-01"]);
+  for (const backfilled of [false, true, false]) {
+    if (backfilled) checks.add("2026-09-30");
+    else checks.delete("2026-09-30");
+    const h = evaluate(rules, checks, "2026-10-01");
+    assert.deepEqual([...h.results], [[backfilled ? "2026-09-30" : "2026-10-01", true]]);
+    assert.deepEqual(summary(h, "2026-09", checks), { actual: backfilled ? 2 : 1, hits: 0, total: 0, rate: "—" });
+    assert.deepEqual(summary(h, "2026-10", checks), { actual: 1, hits: 1, total: 1, rate: "100%" });
+  }
+});
+
+test("cross-year successes and misses belong to Sunday, other plans keep their own dates", () => {
+  const from = "2026-12-28";
+  const checks = new Set([from, "2026-12-29"]);
+  const week = { from, plan: { type: "weekly", target: 2 } as const };
+  const h = evaluate([week], checks, "2027-01-11");
+  assert.equal(summary(h, "2026-12", checks).rate, "—");
+  assert.deepEqual(summary(h, "2027-01", checks), { actual: 0, hits: 1, total: 2, rate: "50%" });
+  const missed = evaluate([week], new Set(), "2027-01-04");
+  assert.equal(summary(missed, "2027-01", new Set()).rate, "0%");
+  for (const plan of [{ type: "daily" }, { ...week.plan, period: 14 }] as const) {
+    const other = evaluate([{ from, plan }], checks, "2026-12-29");
+    assert.equal(summary(other, "2026-12", checks).rate, "100%");
+  }
+});
+
 test("weekly goal is pending until reached, then one success per week", () => {
   const checks = hits(1, 3, 5);
   assert.equal(run(weekly, checks, 7).results.size, 0);

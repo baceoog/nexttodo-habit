@@ -57,6 +57,7 @@ export function evaluate(
   const trend = new Map<string, number>();
   const states = new Map<string, Status>();
   const results = new Map<string, boolean>();
+  const monthOverrides = new Map<string, string>();
   const streakDates = new Map<number, string>();
   let streak = 0,
     best = 0,
@@ -75,10 +76,11 @@ export function evaluate(
     best = Math.max(best, streak);
   }
 
+  let openWeek: { from: string; earnedTarget?: number } | undefined;
   for (const [i, { from, plan }] of rules.entries()) {
     const next = rules[i + 1]?.from;
     const end = next && next <= now ? shift(next, -1) : now;
-    const dates = range(from, end);
+    const dates = range(openWeek?.from ?? from, end);
     if (i && (plan.type === "weekly") !== (rules[i - 1].plan.type === "weekly")) {
       // Counts of weeks and counts of individual occurrences cannot be added.
       streak = best = 0;
@@ -93,16 +95,25 @@ export function evaluate(
       continue;
     }
     if (plan.type === "weekly") {
+      const nextPlan = rules[i + 1]?.plan;
+      const period = plan.period ?? 7;
       for (let j = 0; j < dates.length; ) {
-        const period = plan.period ?? 7;
         const capacity = period === 7 ? 8 - weekday(dates[j]) : period;
         const week = dates.slice(j, j + capacity);
         j += week.length;
         const available = week.filter((d) => !skips.has(d));
-        const target = Math.min(capacity - week.length + available.length, plan.target);
+        const target = openWeek?.earnedTarget ?? Math.min(capacity - week.length + available.length, plan.target);
+        openWeek = undefined;
         const hits = week.filter((d) => checks.has(d));
         const reached = hits.length >= target;
         const last = week.at(-1)!;
+        // A target edit doesn't end the calendar week. Carry its dates forward
+        // and keep any target already earned before the edit.
+        if (period === 7 && week.length < capacity && last < now &&
+            nextPlan?.type === "weekly" && (nextPlan.period ?? 7) === 7) {
+          openWeek = { from: week[0], earnedTarget: reached ? target : undefined };
+          continue;
+        }
         const finished = last < now && week.length === capacity;
         for (const d of week) if (skips.has(d)) states.set(d, "skip");
         if (!target) continue;
@@ -111,8 +122,15 @@ export function evaluate(
           if (checks.has(d)) states.set(d, hits.indexOf(d) < target ? "done" : "extra");
           else states.set(d, reached ? "rest" : "pending");
         }
-        if (reached) settle(hits[target - 1], true);
-        else if (last < now && !finished) {
+        if (reached) {
+          const achieved = hits[target - 1];
+          settle(achieved, true);
+          // Only monthly rates use Sunday. Streaks and heatmaps keep the actual hit date.
+          if (period === 7) {
+            const month = shift(week[0], capacity - 1).slice(0, 7);
+            if (!achieved.startsWith(month)) monthOverrides.set(achieved, month);
+          }
+        } else if (last < now && !finished) {
           for (const d of available) if (!checks.has(d)) states.set(d, "rest");
         } else if (finished) {
           // A failed flexible week has one deadline, not seven missed workouts.
@@ -184,6 +202,7 @@ export function evaluate(
     weekly: rules.at(-1)?.plan.type === "weekly",
     trend,
     results,
+    monthOverrides,
     heat,
     streak,
     best,
@@ -195,7 +214,7 @@ export function evaluate(
 }
 
 export function summary(history: History, month: string, checks: Set<string>) {
-  const settled = [...history.results].filter(([d]) => d.startsWith(month));
+  const settled = [...history.results].filter(([d]) => (history.monthOverrides.get(d) ?? d).startsWith(month));
   const hits = settled.filter(([, ok]) => ok).length;
   const actual = [...checks].filter((d) => d.startsWith(month)).length;
   return {
