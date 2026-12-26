@@ -4,7 +4,7 @@ import { button, el, groupCard, tr } from "./ui";
 import { assignSlots, publish, selectedIds, selectedSingle, singleKey, singleNames, widgetKey } from "./widget";
 
 export function widgetHelp(root: HTMLElement) {
-  document.documentElement.classList.add("widget-dialog");
+  const guide = document.createDocumentFragment();
   root.className = "widget-guide";
   root.hidden = false;
   for (const [heading, description] of [
@@ -15,31 +15,36 @@ export function widgetHelp(root: HTMLElement) {
   ]) {
     const section = el("section");
     section.append(el("strong", "", heading), el("p", "", description));
-    root.append(section);
+    guide.append(section);
   }
-  root.append(button(tr("知道了", "Got it"), () => nt.ui.close(), "primary"));
+  root.replaceChildren(guide, button(tr("知道了", "Got it"), () => nt.ui.close(), "primary"));
 }
 
 type PickerData = { items: Pick<Item, "id" | "name" | "group" | "color">[]; original: string[] };
 
 export async function chooseWidgets(root: HTMLElement, args: Record<string, string>) {
   const separate = args.widgets === "single";
-  document.documentElement.classList.add("widget-dialog");
   root.className = "widget-picker";
   root.style.setProperty("--picker-height", Math.min(520, 220 + Math.max(3, Number(args.count ?? 6)) * 50) + "px");
   root.hidden = false;
   let data: PickerData;
   if (args.snapshot) data = JSON.parse(args.snapshot);
   else {
-    const loading = el("div", "widget-empty", tr("正在加载习惯…", "Loading habits…"));
-    root.replaceChildren(loading);
+    root.replaceChildren();
+    const timer = window.setTimeout(() => {
+      root.replaceChildren(el("div", "widget-empty", tr("正在加载习惯…", "Loading habits…")));
+    }, 200);
     try {
       const [original, current] = await Promise.all([separate ? selectedSingle() : selectedIds(), read()]);
       if (!current) throw Error("Stale selection");
       data = { original, items: live().filter(item => !item.archived) };
     } catch {
-      loading.replaceChildren(button(tr("加载失败，点击重试", "Retry loading"), () => chooseWidgets(root, args)));
+      const error = el("div", "widget-empty");
+      error.append(button(tr("加载失败，点击重试", "Retry loading"), () => chooseWidgets(root, args)));
+      root.replaceChildren(error);
       return;
+    } finally {
+      clearTimeout(timer);
     }
   }
   const { items, original } = data;
@@ -79,7 +84,6 @@ export async function chooseWidgets(root: HTMLElement, args: Record<string, stri
   const list = el("div", "widget-list");
   const empty = el("div", "widget-empty");
   empty.setAttribute("role", "status");
-  root.replaceChildren(toolbar, list, footer);
   const groups = new Map<string, typeof items>();
   for (const item of items) {
     const group = item.group || tr("未分组", "Ungrouped");
@@ -161,6 +165,7 @@ export async function chooseWidgets(root: HTMLElement, args: Record<string, stri
   }
   search.oninput = filters.onchange = filterList;
   sync();
+  root.replaceChildren(toolbar, list, footer);
 
   async function save() {
     if (busy) return;
