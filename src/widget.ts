@@ -62,10 +62,11 @@ function row(item: Item, date: string) {
       (status === "rest" && !done && entry?.value === undefined)) return;
   const verb = goal ? (goal.step ? "add" : "") : done ? "clear" : "check";
   // Explicit intent and date make an old button harmless after midnight or a second tap.
-  const action = !conflict && verb ? [verb, date, id, ...(goal?.step ? [goal.step] : [])].join(":") : "";
+  const intent = !conflict && verb ? [verb, date, id, ...(goal?.step ? [goal.step] : [])].join(":") : "";
   const amount = entry?.value ?? 0;
   const progress = goal ? amount + (free ? "" : (goal.max ? "/≤" : "/≥") + goal.target) + goal.unit : "";
-  return { item, action, done, progress, conflict, free };
+  const action = intent && goal ? intent + ":" + amount : intent;
+  return { item, action, intent, done, progress, conflict, free };
 }
 
 function rows(ids: string[], date: string) {
@@ -160,6 +161,18 @@ export function singleCard(id: string, date = today(), zh = nt.context.language 
 }
 
 export async function publish(ids: string[], single: string[], action?: string, cached?: { name: string; card: Card }[]) {
+  // Only explicit archives invalidate a binding. A partial read can omit valid habits.
+  const archived = new Set(live().filter(item => item.archived).map(item => item.id));
+  if (ids.some(id => archived.has(id))) {
+    if (JSON.stringify(await selectedIds()) !== JSON.stringify(ids)) return;
+    ids = ids.filter(id => !archived.has(id));
+    await nt.storage.set(widgetKey, ids);
+  }
+  if (single.some(id => archived.has(id))) {
+    if (JSON.stringify(await selectedSingle()) !== JSON.stringify(single)) return;
+    single = single.map(id => archived.has(id) ? "" : id);
+    await nt.storage.set(singleKey, single);
+  }
   const cards = cached ?? await nt.cards.list();
   const previous = cards.find(entry => entry.name === cardName)?.card;
   // A shared card must not flip languages on every refresh from a second device.
@@ -200,16 +213,35 @@ export async function refreshCard(event?: { card: string; action: string }, coun
   if (chosen.length && !await read(chosen, date)) return;
   if (today() !== date) return refreshCard();
   if (event?.card === cardName && event.action.startsWith("page:")) return publish(ids, single, event.action, cards);
+  let saved = false;
   let reminders: Promise<void> | undefined;
   if (event) {
-    const id = event.action.split(":")[2];
+    const parts = event.action.split(":");
+    const id = parts[2];
+    // Older widgets omit the displayed amount.
+    const intent = parts[0] === "add" && parts.length === 5 && String(Number(parts[4])) === parts[4]
+      ? parts.slice(0, 4).join(":") : event.action;
     const selected = event.card === cardName ? ids.includes(id) : single[singleNames.indexOf(event.card)] === id;
-    const match = selected && rows([id], date).find(r => r.action && r.action === event.action);
+    const html = cards.find(card => card.name === event.card)?.card.html;
+    const match = selected && rows([id], date).find(r => r.intent && r.intent === intent);
     if (match) {
-      if (match.item.goal) await increment(match.item, date, count);
-      else await toggle(match.item.id, date);
+      if (match.item.goal) {
+        // A previous write can survive a failed card update and a background restart.
+        // Compare the published amount, not the tap, so queued rapid taps still count.
+        const prefix = 'data-action="' + escape(match.intent) + ':';
+        if (html?.includes(prefix) && !html.includes('data-action="' + escape(match.action) + '"'))
+          return publish(ids, single, undefined, cards);
+        await increment(match.item, date, count);
+      } else await toggle(match.item.id, date);
+      saved = true;
       if (match.item.reminder) reminders = syncReminders(id).catch(() => {});
     }
   }
-  await Promise.all([publish(ids, single, undefined, cards), reminders]);
+  try {
+    await Promise.all([publish(ids, single, undefined, cards), reminders]);
+  } catch (error) {
+    if (!saved) throw error;
+    // Re-read bindings and records, never replay an already committed tap.
+    await refreshCard();
+  }
 }

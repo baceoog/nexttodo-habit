@@ -49,19 +49,26 @@ export function hostDialog(title: string, args: Record<string, string>, refresh:
   return true;
 }
 
-export function journal(item: Item, date: string, refresh: () => void) {
+export function journal(item: Item, date: string, refresh: () => void, editNote = false) {
   if (date > today()) return;
-  if (hostDialog(tr("打卡记录", "Check-in"), { item: item.id, date }, refresh)) return;
+  if (hostDialog(tr("打卡记录", "Check-in"), { item: item.id, date, focus: editNote ? "note" : "value" }, refresh)) return;
   const dialog = popup(item.name, () => dismiss());
   const parents = observed(item.id,date);
   const original = logOf(item.id)[date] ?? {};
   const input = el("input");
   input.type = "number";
+  input.inputMode = "decimal";
   input.min = "0";
   input.step = "0.001";
   input.value = original.value?.toString() ?? "";
   const note = textEditor(original.note ?? "", tr("打卡备注（可选）", "Optional note"), 4);
   note.setAttribute("aria-label", tr("打卡备注", "Check-in note"));
+  function showKeyboard() {
+    // The host handles Android; older clients use the ordinary focus behavior.
+    void nt.ui.showKeyboard?.().catch(() => {});
+  }
+  input.addEventListener("focus", showKeyboard);
+  note.addEventListener("focusin", showKeyboard);
   dialog.classList.add("entry-sheet");
   dialog.setAttribute("aria-label", item.name);
   const heading = dialog.querySelector("strong")!;
@@ -164,6 +171,7 @@ export function journal(item: Item, date: string, refresh: () => void) {
   } else dialog.showModal();
   const release = backLayer(tr("打卡记录", "Check-in"), dismiss);
   dialog.addEventListener("close", release, { once: true });
-  if (item.goal) input.focus();
+  if (editNote) note.focus();
+  else if (item.goal) input.focus();
   return dialog;
 }

@@ -5,6 +5,11 @@ export const firstYear = "2016";
 export const firstMonth = firstYear + "-01";
 export const firstDay = firstMonth + "-01";
 
+export function pickerStart(month: string, selected?: string, now = today()) {
+  if (selected?.startsWith(month + "-")) return selected;
+  return now.startsWith(month + "-") ? now : month + "-01";
+}
+
 export function calendarYear(value: string, previous: string, current: string) {
   if (!/^\d{4}$/.test(value)) return previous;
   return value < firstYear ? firstYear : value > current ? current : value;

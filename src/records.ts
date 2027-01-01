@@ -43,7 +43,7 @@ export type Item = {
   archived?: boolean;
   goal?: Goal;
   reminder?: string;
-  pauses?: { from: string; to?: string }[];
+  pauses?: { from: string; to?: string; archive?: boolean }[];
   origin?: string;
   base?: string;
   automatic?: boolean;
@@ -144,12 +144,43 @@ export function effective(item: Item, log: Log, now = today()) {
   const anchor = item.automatic && !rest.length ? (dates[0] ?? now) : (initial.anchor ?? initial.from);
   return [{ ...initial, from, anchor }, ...rest];
 }
+export function manuallyPaused(item: Item) {
+  return item.pauses?.some(p => !p.archive && !p.to) ?? false;
+}
+
+// Older versions and Loop only stored a flag. Preserve explicit history, including missed days.
+function legacyArchiveStart(item: Item, log: Log, now: string) {
+  const last = Object.keys(log).filter(d => d <= now && log[d].flag !== "auto").sort().at(-1);
+  return last ? shift(last, 1) : item.rules?.[0]?.from ?? day(new Date(item.createdAt));
+}
+
+export function archivePauses(item: Item, log: Log, archived: boolean, now: string) {
+  const pauses = (item.pauses ?? []).filter(p => !p.archive || p.to);
+  if (archived) pauses.unshift({ from: now, archive: true });
+  else {
+    const from = item.pauses?.find(p => p.archive && !p.to)?.from ?? legacyArchiveStart(item, log, now);
+    if (from < now) pauses.unshift({ from, to: shift(now, -1), archive: true });
+  }
+  return pauses;
+}
+
 export function history(item: Item, log: Log, now = today()) {
   const skips = new Set<string>(),
     auto = new Set<string>(),
     no = new Set<string>(),
     checks = new Set<string>();
-  for (const pause of item.pauses ?? []) for (const d of range(pause.from, pause.to ?? now)) skips.add(d);
+  const archived = new Map<string, string>();
+  const pauses = item.pauses ?? [];
+  if (item.archived && !pauses.some(p => p.archive && !p.to)) {
+    const from = legacyArchiveStart(item, log, now);
+    for (const d of range(from, now)) archived.set(d, from);
+  }
+  for (const pause of pauses) {
+    for (const d of range(pause.from, pause.to ?? now)) {
+      if (pause.archive) archived.set(d, pause.from);
+      else skips.add(d);
+    }
+  }
   for (const [d, e] of Object.entries(log)) {
     if (achieved(item, e, d)) {
       checks.add(d);
@@ -171,7 +202,7 @@ export function history(item: Item, log: Log, now = today()) {
       auto.delete(date);
     }
   }
-  const h = evaluate(effective(item, log, now), checks, now, skips, auto, no, manual);
+  const h = evaluate(effective(item, log, now), checks, now, skips, auto, no, manual, archived);
   // Free mode displays recorded events across the entire calendar without rewriting past rules.
   if (h.free) {
     const heat = new Map<string, number>();
@@ -181,7 +212,7 @@ export function history(item: Item, log: Log, now = today()) {
     return {
       ...h, auto, heat,
       status: (date: string): ReturnType<typeof h.status> =>
-        date > now ? "future" : heat.has(date) ? "done" : skips.has(date) ? "skip" : "off",
+        date > now ? "future" : heat.has(date) ? "done" : skips.has(date) || archived.has(date) ? "skip" : "off",
     };
   }
   return {

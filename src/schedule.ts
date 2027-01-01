@@ -12,6 +12,7 @@ export type Status = "done" | "off" | "rest" | "missed" | "pending" | "extra" | 
 export type History = ReturnType<typeof evaluate>;
 export const shift = (d: string, n: number) => day(plus(parse(d), n));
 export const weekday = (d: string) => parse(d).getDay() || 7;
+const periodDays = (plan?: Plan) => plan?.type === "weekly" ? plan.period ?? 7 : undefined;
 
 export function rulesFor(item: { rules?: Rule[]; createdAt: number }, checks: Set<string>): Rule[] {
   if (item.rules?.length) return item.rules;
@@ -53,7 +54,9 @@ export function evaluate(
   auto = new Set<string>(),
   negative = new Set<string>(),
   manual = new Set<string>(),
+  archived = new Map<string, string>(),
 ) {
+  const skipped = (d: string) => skips.has(d) || (archived.has(d) && !checks.has(d));
   const trend = new Map<string, number>();
   const states = new Map<string, Status>();
   const results = new Map<string, boolean>();
@@ -81,8 +84,8 @@ export function evaluate(
     const next = rules[i + 1]?.from;
     const end = next && next <= now ? shift(next, -1) : now;
     const dates = range(openWeek?.from ?? from, end);
-    if (i && (plan.type === "weekly") !== (rules[i - 1].plan.type === "weekly")) {
-      // Counts of weeks and counts of individual occurrences cannot be added.
+    if (i && periodDays(plan) !== periodDays(rules[i - 1].plan)) {
+      // Streaks measured in different units cannot be added.
       streak = best = 0;
       runs.length = 0;
       streakDates.clear();
@@ -91,7 +94,7 @@ export function evaluate(
       streak = best = strength = 0;
       runs.length = 0;
       streakDates.clear();
-      for (const d of dates) states.set(d, checks.has(d) ? "done" : skips.has(d) ? "skip" : "off");
+      for (const d of dates) states.set(d, checks.has(d) ? "done" : skipped(d) ? "skip" : "off");
       continue;
     }
     if (plan.type === "weekly") {
@@ -101,12 +104,17 @@ export function evaluate(
         const capacity = period === 7 ? 8 - weekday(dates[j]) : period;
         const week = dates.slice(j, j + capacity);
         j += week.length;
-        const available = week.filter((d) => !skips.has(d));
-        const target = openWeek?.earnedTarget ?? Math.min(capacity - week.length + available.length, plan.target);
+        const available = week.filter((d) => !skipped(d));
+        const last = week.at(-1)!;
+        const suspended = archived.get(last);
+        // Freeze the target at archive time, including leave already in effect that day.
+        const excused = suspended
+          ? week.filter(d => d < suspended ? skipped(d) : d === suspended && skips.has(d)).length
+          : week.length - available.length;
+        const target = openWeek?.earnedTarget ?? Math.min(capacity - excused, plan.target);
         openWeek = undefined;
         const hits = week.filter((d) => checks.has(d));
         const reached = hits.length >= target;
-        const last = week.at(-1)!;
         // A target edit doesn't end the calendar week. Carry its dates forward
         // and keep any target already earned before the edit.
         if (period === 7 && week.length < capacity && last < now &&
@@ -114,10 +122,10 @@ export function evaluate(
           openWeek = { from: week[0], earnedTarget: reached ? target : undefined };
           continue;
         }
-        const finished = last < now && week.length === capacity;
-        for (const d of week) if (skips.has(d)) states.set(d, "skip");
+        const finished = !suspended && last < now && week.length === capacity;
+        for (const d of week) if (skipped(d)) states.set(d, "skip");
         if (!target) continue;
-        if (last === now) progress = hits.length + "/" + target;
+        if (last === now && !suspended) progress = hits.length + "/" + target;
         for (const d of available) {
           if (checks.has(d)) states.set(d, hits.indexOf(d) < target ? "done" : "extra");
           else states.set(d, reached ? "rest" : "pending");
@@ -130,7 +138,7 @@ export function evaluate(
             const month = shift(week[0], capacity - 1).slice(0, 7);
             if (!achieved.startsWith(month)) monthOverrides.set(achieved, month);
           }
-        } else if (last < now && !finished) {
+        } else if (suspended || (last < now && !finished)) {
           for (const d of available) if (!checks.has(d)) states.set(d, "rest");
         } else if (finished) {
           // A failed flexible week has one deadline, not seven missed workouts.
@@ -150,8 +158,8 @@ export function evaluate(
     for (const [index, d] of dates.entries()) {
       const scheduled = plan.type === "weekdays" && plan.days.includes(weekday(d));
       // A new scheduled day ends the previous coverage, even when skipped.
-      if (scheduled) weekdayCovered = checks.has(d) && !skips.has(d);
-      if (skips.has(d)) {
+      if (scheduled) weekdayCovered = checks.has(d) && !skipped(d);
+      if (skipped(d)) {
         states.set(d, "skip");
         continue;
       }
@@ -179,7 +187,7 @@ export function evaluate(
       );
       if (required && (hit || d < now || negative.has(d))) settle(d, hit);
     }
-    if (end === now && from <= now && due > now) nextDue = due;
+    if (end === now && from <= now && due > now && !archived.has(now)) nextDue = due;
   }
   const scores = scoreSeries([...results.values()]);
   const heat = new Map([...results.keys()].map((d, i) => [d, scores[i]]));
@@ -191,15 +199,17 @@ export function evaluate(
   const status = (date: string): Status => (date > now ? "future" : (states.get(date) ?? (rules[0]?.plan.type === "free" ? "off" : "inactive")));
   // Preview covered days without making future dates editable or settling them.
   const covered = (date: string) => !!nextDue && date > now && date < nextDue;
-  const currentRun = streak ? runs.at(-1) : undefined;
+  const currentRun = streak && !archived.has(now) ? runs.at(-1) : undefined;
   const bestRuns = runs.sort((a, b) => b.count - a.count || b.to.localeCompare(a.to)).slice(0, 5);
+  const period = periodDays(rules.at(-1)?.plan);
   return {
     status,
     bestRuns,
     streakDates,
     currentRun,
     free: rules.at(-1)?.plan.type === "free",
-    weekly: rules.at(-1)?.plan.type === "weekly",
+    period,
+    weekly: period === 7,
     trend,
     results,
     monthOverrides,

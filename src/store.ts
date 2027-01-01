@@ -1,6 +1,6 @@
 import { decode, quarter, revision, type Edit, type Batch } from "./archive.ts";
 import { type Rule } from "./schedule.ts";
-import { achieved, independentToday, unpack, history, reviseGoal, validStep, type Log, type Item, type Entry } from "./records.ts";
+import { achieved, archivePauses, independentToday, unpack, history, reviseGoal, validStep, type Log, type Item, type Entry } from "./records.ts";
 import { today } from "./date.ts";
 export type { Item } from "./records.ts";
 export const PALETTE = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
@@ -15,6 +15,7 @@ export const logOf = (id: string) => state.logs.get(id) ?? {};
 export const historyFor = (item: Item, date?: string) => history(item, logOf(item.id), date);
 const itemKey = (id: string) => "item:" + id;
 let sequence = 0;
+let savedEdits = 0;
 export const cleared = new Set<string>();
 const versions = new Map<string, string[]>();
 export const conflicts = new Map<string, Entry[]>();
@@ -23,8 +24,9 @@ function index(item: Item, log: Log) {
   state.logs.set(item.id, log);
   state.checks.set(item.id, new Set(Object.keys(log).filter((d) => achieved(item, log[d], d))));
 }
-export async function read(onlyIds?: readonly string[], cardDate?: string, remindersOnly = false) {
+export async function read(onlyIds?: readonly string[], cardDate?: string, remindersOnly = false): Promise<boolean> {
   const request = ++sequence;
+  const editsAtStart = savedEdits;
   const storedKeys = await nt.storage.keys();
   const items: Item[] = [];
   let all = storedKeys;
@@ -89,6 +91,9 @@ export async function read(onlyIds?: readonly string[], cardDate?: string, remin
       }),
   );
   if (request !== sequence) return false;
+  // A completed edit may be absent from the key snapshot and already gone from pending.
+  // Retry the latest read so remote edits and local revision heads stay in sync.
+  if (editsAtStart !== savedEdits) return read(onlyIds, cardDate, remindersOnly);
   keys = all;
   versions.clear();
   cleared.clear();
@@ -213,6 +218,7 @@ export function record(item: Item, d: string, entry: Entry, parents = observed(i
         job.deltaUnits = 0;
         const rev = revision();
         await nt.storage.set("e:" + item.id + ":" + d + ":" + rev, edit);
+        savedEdits++;
         job.saved = current;
         const heads = observed(item.id, d);
         if (heads === parents || (!heads.length && !parents.length)) {
@@ -276,6 +282,7 @@ export function toggle(id: string, date: string) {
 export async function insert(item: Item) {
   const { id, ...saved } = item;
   await nt.storage.set(itemKey(id), JSON.parse(JSON.stringify(saved)));
+  savedEdits++;
   if (!state.items.some((i) => i.id === id)) {
     state.items.push(item);
     index(item, unpack(item).entries);
@@ -315,6 +322,9 @@ export async function moveItem(item: Item, target: Item, after: boolean) {
 }
 export async function updateItem(item: Item, change: Partial<Omit<Item, "id" | "order">>) {
   const affectsReminders = !!(item.reminder || change.reminder);
+  if (change.archived !== undefined && change.archived !== !!item.archived) {
+    change = { ...change, pauses: archivePauses(item, logOf(item.id), change.archived, today()) };
+  }
   if (item.goal && change.goal) change = { ...change, goal: reviseGoal(item.goal, change.goal, today()) };
   await insert({ ...item, ...change });
   Object.assign(item, change);

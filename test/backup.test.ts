@@ -5,7 +5,9 @@ import { backupZip, readBackup, snapshot, preview, restore } from "../src/backup
 import { digest, compact } from "../src/archive.ts";
 import { pack } from "../src/records.ts";
 import { loopZip, readLoop } from "../src/loop.ts";
-import { live, state, trashed, logOf, record, read } from "../src/store.ts";
+import { historyFor, live, state, trashed, logOf, record, read, updateItem } from "../src/store.ts";
+import { today } from "../src/date.ts";
+import { shift } from "../src/schedule.ts";
 
 const day = "2025-10-01";
 function setup() {
@@ -49,6 +51,31 @@ function setup() {
   return { db, storage, item };
 }
 const noop = () => {};
+test("archive survives reload and full restore, without closing a manual pause", async () => {
+  const { db } = setup();
+  db.clear();
+  const now = today();
+  const before = shift(now, -1);
+  db.set("item:a", { name: "Walk", createdAt: 1, order: 1, color: "chart-1",
+    rules: [{ from: before, plan: { type: "daily" } }] });
+  db.set("c:a:" + before, true);
+  await read();
+  await updateItem(live()[0], { archived: true });
+  await read();
+  assert.equal(historyFor(live()[0], shift(now, 30)).streak, 1);
+  const data = (await readBackup(await backupZip(await snapshot())))!;
+  db.clear();
+  await restore(data, "replace", "[]", noop);
+  await read();
+  const item = live()[0];
+  assert.equal(historyFor(item, shift(now, 30)).results.size, 1);
+  await updateItem(item, { archived: false });
+  assert.equal(historyFor(item).status(now), "pending");
+  await updateItem(item, { pauses: [{ from: now }] });
+  await updateItem(item, { archived: true });
+  await updateItem(item, { archived: false });
+  assert.deepEqual(item.pauses, [{ from: now }]);
+});
 test("full backup round trip preserves Loop flags, cleared days, archives, pauses, free, order and numbers", async () => {
   const { db } = setup();
   await compact("2026-12-01", true);

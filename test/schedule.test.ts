@@ -156,6 +156,19 @@ test("cross-year successes and misses belong to Sunday, other plans keep their o
   }
 });
 
+test("custom periods are not weeks and changing period length starts a separate streak", () => {
+  const plan: Plan = { type: "weekly", period: 14, target: 2 };
+  const history = run(plan, hits(1, 2, 15, 16), 28);
+  assert.equal(history.weekly, false);
+  assert.equal(history.period, 14);
+  assert.equal(history.streak, 2);
+  const changed = evaluate([{ from: start, plan }, { from: date(15), plan: weekly }], hits(1, 2, 15, 16, 17, 18), date(18));
+  assert.equal(changed.weekly, true);
+  assert.equal(changed.streak, 1);
+  assert.equal(changed.best, 1);
+  assert.equal(changed.results.size, 2);
+});
+
 test("weekly goal is pending until reached, then one success per week", () => {
   const checks = hits(1, 3, 5);
   assert.equal(run(weekly, checks, 7).results.size, 0);

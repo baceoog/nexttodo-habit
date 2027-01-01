@@ -206,10 +206,10 @@ export function loopZip(items: Item[], logs: Map<string, Log>, now = today()) {
     for (const d of range(from, last)) {
       const s = h.status(d);
       marks[d] =
-        s === "skip"
-          ? "SKIP"
-          : (log[d]?.flag && log[d].flag !== "auto") || log[d]?.value !== undefined
-            ? encode(log[d])
+        (log[d]?.flag && log[d].flag !== "auto") || log[d]?.value !== undefined
+          ? encode(log[d])
+          : s === "skip"
+            ? "SKIP"
             : !i.goal && (h.auto.has(d) || h.covered(d) || (s === "rest" && !(d in (data.scores ?? {}))))
               ? "YES_AUTO"
               : "UNKNOWN";

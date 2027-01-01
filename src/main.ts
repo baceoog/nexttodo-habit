@@ -16,7 +16,7 @@ import { shift, summary, weekday, type History, type Status } from "./schedule";
 import { conflicts, colorVar, doneOf, live, read, toggle, type Item, historyFor, logOf, updateItem } from "./store";
 import { allowHistory, quickCount } from "./interactions";
 import { updateReminders } from "./reminders";
-import { effective, eventSummary, goalOn, habitDescription } from "./records";
+import { effective, eventSummary, goalOn, habitDescription, manuallyPaused } from "./records";
 import { hosted, hostDialog, journal, popup } from "./journal";
 import { importHabits, exportHabits } from "./transfer";
 import { checkinGoals, insights, milestones, noteCard } from "./insights";
@@ -404,8 +404,7 @@ function overview() {
     const label = el("span", "");
     const subtitle = el("small");
     function updateSubtitle(h: History) {
-      const pause = item.pauses?.at(-1);
-      const paused = pause && !pause.to;
+      const paused = manuallyPaused(item);
       let stat = h.strength + "%";
       let empty = false;
       if (h.free) {
@@ -734,7 +733,7 @@ function editCalendar(item: Item, period = month, selected = picked) {
       }
       grid.append(b);
     }
-    body.replaceChildren(monthNav(period, render), weekdays, grid);
+    body.replaceChildren(monthNav(period, render, today(), selected), weekdays, grid);
     animateMonth(grid, previous, period);
   }
   let hold = 0;
@@ -808,7 +807,6 @@ function detail(item: Item) {
   label.append(name, el("div", "note", [describe(plan), progress(h)].filter(Boolean).join(" · ")));
   top.append(label, habitAction(item));
   const metrics = el("div", "metrics");
-  const weeks = plan.type === "weekly";
   const events = h.free ? eventSummary(item, log, month) : undefined;
   const unit = item.goal?.unit ?? "";
   metrics.classList.toggle("scheduled", !events);
@@ -820,8 +818,8 @@ function detail(item: Item) {
   ] as const : [
     [tr("实际打卡", "Check-ins"), stats.actual],
     [tr("本月达标率", "Month rate"), stats.rate],
-    [weeks ? tr("连续周数", "Weeks") : tr("连续次数", "Streak"), h.streak],
-    [weeks ? tr("最长周数", "Best weeks") : tr("最长次数", "Best"), h.best],
+    [h.weekly ? tr("连续周数", "Weeks") : h.period ? tr("连续周期", "Cycles") : tr("连续次数", "Streak"), h.streak],
+    [h.weekly ? tr("最长周数", "Best weeks") : h.period ? tr("最长周期", "Best cycles") : tr("最长次数", "Best"), h.best],
   ] as const) {
     const metric = el("div", "note", title);
     metric.prepend(el("b", "", String(value)));
@@ -853,7 +851,7 @@ function detail(item: Item) {
       else if (previous === today().slice(0, 7)) jump.animate([{ opacity: 0 }, { opacity: 1 }], 150);
     }
   }
-  const nav = monthNav(month, showMonth, h.nextDue);
+  const nav = monthNav(month, showMonth, h.nextDue, picked);
   const [weekdays, grid] = calendar(item, h, month, picked);
   const actions = el("div", "options management");
   const jumpToday = button(tr("回到今天", "Today"), () => {
@@ -865,27 +863,31 @@ function detail(item: Item) {
   }, "jump-today");
   jumpToday.disabled = month === today().slice(0, 7);
   if (jumpToday.disabled) jumpToday.setAttribute("aria-hidden", "true");
-  const paused = item.pauses?.at(-1) && !item.pauses.at(-1)?.to;
+  const paused = manuallyPaused(item);
   async function change(patch: Partial<Item>) {
     try {
       await updateItem(item, patch);
       await load();
+      return true;
     } catch {
       nt.ui.toast(tr("保存失败", "Save failed"));
+      return false;
     }
   }
   actions.append(
     button(paused ? tr("恢复习惯", "Resume") : tr("暂停习惯", "Pause"), () => {
       const pauses = [...(item.pauses ?? [])];
       if (paused) {
-        const last = pauses.pop()!;
-        if (last.from < today()) pauses.push({ ...last, to: shift(today(), -1) });
+        const index = pauses.findIndex(p => !p.archive && !p.to);
+        const pause = pauses[index];
+        if (pause.from < today()) pauses[index] = { ...pause, to: shift(today(), -1) };
+        else pauses.splice(index, 1);
       } else pauses.push({ from: today() });
       return change({ pauses });
     }),
     jumpToday,
     button(item.archived ? tr("取消归档", "Unarchive") : tr("归档习惯", "Archive habit"), async () => {
-      await change({ archived: !item.archived });
+      if (!await change({ archived: !item.archived })) return;
       navigate("pop", () => {
         active = "";
         archived = false;
@@ -920,7 +922,7 @@ function detail(item: Item) {
     draw();
     root.querySelector(".day.picked")?.scrollIntoView({ block: "center" });
   }
-  const notes = noteCard(log, month, selectDate, date => journal(item, date, draw));
+  const notes = noteCard(log, month, selectDate, date => journal(item, date, draw, true));
   if (notes) content.append(notes);
   const year = heatYear ?? month.slice(0, 4);
   content.append(...insights(year, h, selectDate, next => { heatYear = next; }, date => {
@@ -970,7 +972,7 @@ async function showHostedDialog() {
   const item = live().find(i => i.id === args?.item);
   if (!item) return nt.ui.close();
   if (args.date) {
-    const form = journal(item, args.date, () => {});
+    const form = journal(item, args.date, () => {}, args.focus === "note");
     if (!form) return nt.ui.close();
     form.addEventListener("close", () => void nt.ui.close(), { once: true });
   } else {

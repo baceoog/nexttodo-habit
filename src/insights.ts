@@ -16,7 +16,7 @@ export function milestones(checks: Set<string>, history: History, select: (date:
     title: n === 1 ? tr("首次打卡", "First check-in") : tr("累计 " + n + " 次", n + " check-ins"),
   }));
   for (const [count, date] of history.streakDates) {
-    const unit = history.weekly ? tr(" 周", " weeks") : tr(" 次", " check-ins");
+    const unit = history.weekly ? tr(" 周", " weeks") : history.period ? tr(" 个周期", " cycles") : tr(" 次", " check-ins");
     entries.push({ date, title: tr("连续 ", "Streak · ") + count + unit });
   }
   const card = groupCard(tr("里程碑", "Milestones"));
@@ -206,7 +206,8 @@ export function insights(year: string, history: History, select: (date: string) 
   for (const run of history.bestRuns) {
     const row = button("", () => select(run.to), "run");
     const period = run.from === run.to ? run.to : run.from + " – " + run.to;
-    const count = run.count + (history.weekly ? tr(" 周", " wk") : tr(" 次", "×"));
+    const count = run.count + (history.weekly ? tr(" 周", " wk") :
+      history.period ? tr(" 个周期", run.count === 1 ? " cycle" : " cycles") : tr(" 次", "×"));
     row.append(el("span", "", period), el("b", "", count));
     if (run === history.currentRun) row.append(el("small", "", tr("进行中", "Active")));
     const bar = customElements.get("nt-progress") ? document.createElement("nt-progress") : el("i");

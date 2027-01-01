@@ -164,7 +164,7 @@ function markGuide() {
     pending: tr("当前计划还未完成。", "The current goal is still open."),
     missed: tr("到期时未完成计划。", "The goal was not met by the deadline."),
     extra: tr("计划外或超出目标次数的打卡。", "A check-in outside the schedule or beyond the target."),
-    skip: tr("请假或暂停期间跳过，不计漏打。", "Skipped or paused days do not count as misses."),
+    skip: tr("请假、暂停或归档期间不计漏打。", "Skipped, paused and archived days do not count as misses."),
     off: tr("空白格表示当天没有安排，也没有自动达标。", "A blank cell can mean an unscheduled day without coverage."),
   };
   for (const state of Object.keys(meanings) as (keyof typeof meanings)[]) {
@@ -192,8 +192,8 @@ function statsGuide() {
       "所选月份实际完成打卡的天数，包含额外打卡。自动覆盖的休息日不计入。",
       "Days checked in during the selected month, including extra check-ins. Covered rest days do not count.")],
     [tr("连续次数与最长次数", "Current and best streaks"), tr(
-      "连续次数是当前连续达标的次数，最长次数是曾达到的最高值。漏打会中断连续记录，休息和请假不会。每周目标按连续达标的周数计算。",
-      "The current streak counts consecutive successes. The best is the longest run. Misses break a streak, rest and skipped days do not. Weekly goals count consecutive successful weeks.")],
+      "漏打会中断连续记录，休息、请假、暂停和归档不会。每周目标按周计，导入的其他周期目标按实际周期计。周期长度改变后重新计算连续记录。",
+      "Misses break a streak. Rest, skipped, paused and archived days do not. Weekly goals count weeks. Other imported goals count cycles. A change in cycle length starts a new streak.")],
     [tr("自由打卡", "Flexible check-ins"), tr(
       "普通打卡按天计次，数值型累加每天填写的数值。距上次打卡从最近一次有效记录算到今天。自由打卡不计算强度和达标率。",
       "Count recorded days or sum daily values. Days since last check-in runs from the latest recorded event to today. Flexible habits have no strength or success rate.")],

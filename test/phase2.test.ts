@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { zipSync, strToU8 } from "fflate";
 import { readLoop, loopZip, unique } from "../src/loop.ts";
-import { descriptionChanges, habitDescription, pack, effective, history, unpack, achieved, type Item, type Log } from "../src/records.ts";
+import { archivePauses, descriptionChanges, habitDescription, pack, effective, history, unpack, achieved, type Item, type Log } from "../src/records.ts";
 import { read, record, logOf, doneOf, toggle } from "../src/store.ts";
 
 const now = "2026-12-14";
@@ -81,6 +81,54 @@ test("backfill extends statistics without shifting a fixed interval", () => {
   assert.equal(history(fixed, entries, now).status("2025-02-05"), "missed");
   assert.equal(history(fixed, entries, now).status("2025-02-06"), "rest");
 });
+test("archiving midweek does not award a partial week or break a streak, and resumes on the selected date", () => {
+  const item: Item = { ...habit, base: undefined, rules: [{ from: "2026-12-07", plan: { type: "weekly", target: 3 } }] };
+  const log: Log = {};
+  for (const day of ["07", "08", "09", "14", "15"]) log["2026-12-" + day] = { flag: "yes" };
+  const before = history(item, log, "2026-12-16");
+  item.pauses = archivePauses(item, log, true, "2026-12-16");
+  item.archived = true;
+  const frozen = history(item, log, "2027-01-03");
+  assert.deepEqual([...frozen.results], [["2026-12-09", true]]);
+  assert.equal(frozen.strength, before.strength);
+  assert.equal(frozen.streak, 1);
+  item.pauses = archivePauses(item, log, false, "2027-01-04");
+  item.archived = false;
+  assert.equal(history(item, log, "2027-01-04").status("2027-01-04"), "pending");
+  for (const day of ["04", "05", "06"]) log["2027-01-" + day] = { flag: "yes" };
+  assert.equal(history(item, log, "2027-01-06").streak, 2);
+  assert.equal(history(item, log, "2027-01-18").streak, 0);
+});
+
+test("archiving on Sunday preserves a weekly success already earned during a manual pause", () => {
+  const item: Item = { ...habit, base: undefined, rules: [{ from: "2026-12-07", plan: { type: "weekly", target: 3 } }],
+    pauses: [{ from: "2026-12-08" }] };
+  const log: Log = { "2026-12-07": { flag: "yes" } };
+  const before = history(item, log, "2026-12-13");
+  assert.equal(before.streak, 1);
+  item.pauses = archivePauses(item, log, true, "2026-12-13");
+  item.archived = true;
+  const frozen = history(item, log, "2027-01-01");
+  assert.deepEqual([...frozen.results], [...before.results]);
+  assert.equal(frozen.currentRun, undefined);
+});
+
+test("Loop export preserves a recorded amount even when the day is excused", () => {
+  for (const archive of [true, false]) {
+    const item = { ...items[1], base: undefined, archived: archive, pauses: [{ from: now, archive }] };
+    const entry = { value: 123.45, note: "partial" };
+    const [copy] = readLoop(loopZip([item], new Map([[item.id, { [now]: entry }]]), now), now);
+    assert.deepEqual(unpack(copy).entries[now], entry);
+  }
+});
+
+test("legacy archived habits keep past misses and stop after the last manual record", () => {
+  const item: Item = { ...habit, archived: true, rules: [{ from: "2026-12-11", plan: { type: "daily" } }] };
+  const h = history(item, { "2026-12-12": { flag: "yes" }, "2026-12-20": { flag: "auto" } }, "2027-01-05");
+  assert.deepEqual([...h.results], [["2026-12-11", false], ["2026-12-12", true]]);
+  assert.equal(h.streak, 1);
+});
+
 test("automatic start, pause and leave exclude untracked dates and preserve streaks", () => {
   const daily: Item = {
     ...habit,

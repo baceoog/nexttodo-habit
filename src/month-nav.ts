@@ -1,8 +1,8 @@
 import { today } from "./date";
-import { addMonths, firstDay, firstMonth, monthLabel } from "./month";
+import { addMonths, firstDay, firstMonth, monthLabel, pickerStart } from "./month";
 import { button, el, tr, zh } from "./ui";
 
-export function monthNav(month: string, jump: (month: string, date?: string) => void, through = today()) {
+export function monthNav(month: string, jump: (month: string, date?: string) => void, through = today(), selected?: string) {
   const last = through.slice(0, 7);
   const nav = el("div", "bar");
   const title = button(monthLabel(month, zh()), pick);
@@ -22,7 +22,7 @@ export function monthNav(month: string, jump: (month: string, date?: string) => 
 
   async function pick() {
     try {
-      const d = await nt.ui.pickDate();
+      const d = await nt.ui.pickDate({ value: pickerStart(month, selected) });
       if (!d || !nav.isConnected) return;
       if (d < firstDay) {
         nt.ui.toast(tr("最早可查看 ", "Earliest available date: ") + firstDay);

@@ -1,10 +1,20 @@
+import { addHabit } from "./agent";
 import { refreshCard } from "./widget";
 import { canRemind, syncReminders } from "./reminders";
 import { read } from "./store";
 
 // The host waits for the returned promise even when it started us for just one tap.
+let queue = Promise.resolve();
+function enqueue<T>(work: () => Promise<T>) {
+  const result = queue.then(work);
+  queue = result.then(() => {}, () => {});
+  return result;
+}
+
+// Card refreshes load a subset of the same store used for duplicate checks.
+nt.actions?.handle("add_habit", args => enqueue(() => addHabit(args)));
+
 if (nt.cards) {
-  let queue = Promise.resolve();
   // A cold-start tap already refreshes the card. Don't put a second read ahead of it.
   const startup = setTimeout(() => refresh(), 500);
   let lastSync = 0;
@@ -17,7 +27,7 @@ if (nt.cards) {
     }
     const batch = event ? { ...event, count: 1, result: Promise.resolve() } : undefined;
     pending = batch;
-    const result = queue.then(async () => {
+    const result = enqueue(async () => {
       if (pending === batch) pending = undefined;
       await refreshCard(event, batch?.count);
       if (!event && canRemind() && (force || Math.abs(Date.now() - lastSync) >= 900000)) {
@@ -28,7 +38,6 @@ if (nt.cards) {
       }
     });
     if (batch) batch.result = result;
-    queue = result.catch(() => {});
     return result;
   }
   nt.on("card.action", run);

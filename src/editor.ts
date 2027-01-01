@@ -11,6 +11,7 @@ import { canRemind } from "./reminders";
 export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   const prior = item ? effective(item, logOf(item.id)) : [];
   const previous = prior.at(-1)?.plan;
+  const period = previous?.type === "weekly" ? previous.period ?? 7 : 7;
   let from = prior[0]?.from ?? today();
   let color = item?.color ?? PALETTE[live().length % PALETTE.length];
   let type = previous?.type ?? "daily";
@@ -203,7 +204,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     daily: tr("每天", "Daily"),
     weekdays: tr("星期", "Days"),
     interval: tr("间隔", "Every N"),
-    weekly: tr("每周", "Weekly"),
+    weekly: period === 7 ? tr("每周", "Weekly") : tr("周期", "Cycle"),
     free: tr("自由", "Free"),
   };
   const keys = Object.keys(labels) as Plan["type"][];
@@ -273,7 +274,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
       });
     } else if (type === "weekly" || type === "interval") {
       const weekly = type === "weekly";
-      number.max = weekly ? "7" : "365";
+      number.max = weekly ? String(period) : "365";
       number.value = String(
         weekly
           ? previous?.type === "weekly"
@@ -290,14 +291,17 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
         stepper.setAttribute("min", number.min);
         stepper.setAttribute("max", number.max);
         stepper.setAttribute("value", number.value);
-        stepper.setAttribute("aria-label", weekly ? tr("每周次数", "Times per week") : tr("间隔天数", "Interval in days"));
+        stepper.setAttribute("aria-label", weekly
+          ? period === 7 ? tr("每周次数", "Times per week") : tr("每周期次数", "Times per cycle")
+          : tr("间隔天数", "Interval in days"));
         stepper.onchange = () => {
           number.value = stepper.getAttribute("value") ?? "";
         };
         control.append(stepper);
       } else control.append(number);
       control.append(weekly ? tr("次", "times") : tr("天", "days"));
-      line.append(weekly ? tr("每周", "Weekly") : tr("间隔", "Every"), control);
+      const frequency = period === 7 ? labels.weekly : tr(`每 ${period} 天`, `Every ${period} days`);
+      line.append(weekly ? frequency : tr("间隔", "Every"), control);
       details.append(line);
       if (!weekly) {
         details.append(rollingRow);
@@ -308,7 +312,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   let automatic = item?.automatic ?? !item;
   const autoText = () => tr("自动 · 从首次记录计算", "Auto · first record");
   const start = button(automatic ? autoText() : from, async () => {
-    const date = await nt.ui.pickDate();
+    const date = await nt.ui.pickDate({ value: from });
     if (date && date <= today()) {
       automatic = false;
       start.textContent = from = date < firstDay ? firstDay : date;

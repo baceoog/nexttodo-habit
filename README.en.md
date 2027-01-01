@@ -48,6 +48,8 @@ Open **Habit Tracker**. With NextTodo plugin API 1.5, successful check-ins use t
 2. Tap today's cell to check in. Tap again to undo. Tap the habit icon for details. Hold and drag it to reorder habits, or focus a habit and press Alt + Up/Down. The home panel lists today's pending habits or shows “Nothing pending today”.
 3. Select a habit to see the calendar. Select the month title to open NextTodo’s date picker. Long-press or right-click a date to edit notes or skip a day. On a phone, choose **Edit check-ins** below the annual heatmap for larger cells.
 
+With plugin API 1.11 or later, the picker opens on the selected day. Without a selection, it starts on today in the current month or the first day of the month in view. On Android with API 1.10 or later, opening a numeric check-in requests the number keyboard. Editing from the notes list focuses the note instead.
+
 Scroll horizontally to browse history. When today leaves the screen, select **Today** in the top-left corner. Checking in updates only the affected cells and habit progress.
 
 See **Check-in symbols** at the bottom of the plugin settings for the full key.
@@ -71,9 +73,11 @@ Choose **Flexible** for occasional events such as trips, haircuts or movie night
 
 - **Daily or selected weekdays**. Run on Mondays, Wednesdays and Fridays. Checking in on Monday gives Tuesday a hollow check. Missing Wednesday leaves Thursday blank. Off days do not count as misses.
 - **Intervals**. A ten-day interval completed on the 1st covers the 2nd through the 10th. The next check-in is due on the 11th. Choose fixed intervals to keep the original schedule.
-- **Weekly goals**. Weeks run Monday through Sunday. Streaks count consecutive successful weeks.
+- **Weekly goals**. Weeks run Monday through Sunday. Other imported periods count cycles. Changing the period length starts a new streak.
 - **Numeric goals**. Set a unit and a minimum or maximum. Values support three decimal places.
 - **Review**. The waves show recent consistency. Open a habit to see monthly success, the annual heatmap and up to five best streaks. Organize habits with groups, pauses and archiving.
+
+Archiving preserves check-ins and stops misses until the day you unarchive. Manual pauses remain in effect. For older and Loop imports without an archive date, counting stops after the last non-automatic entry, or at the schedule start if there are none.
 
 ## Settings
 

@@ -13,7 +13,7 @@
   },
   "homepage": "https://github.com/baceoog/nexttodo-habit",
   "license": "MIT",
-  "version": "0.10.7",
+  "version": "0.11.0",
   "api": "1.6",
   "permissions": ["notify"],
   "cards": { "css": "src/cards.css" },
@@ -46,6 +46,32 @@
       "file": "panel.html"
     }
   ],
+  "agent": {
+    "about": {
+      "zh": "创建从今天开始的习惯，支持每日打卡、每日数值目标或每周指定天数。",
+      "en": "Create habits starting today with daily check-ins, daily amounts or a weekly number of days."
+    },
+    "actions": [{
+      "id": "add_habit",
+      "changes": true,
+      "description": {
+        "zh": "创建一个习惯。默认每天打卡。每天喝水 8 杯用 target=8、unit=杯，每周跑步 3 天用 weeklyDays=3。两种目标互斥。不支持提醒或指定星期几。",
+        "en": "Create a daily habit by default. Use target and unit for a daily minimum, or weeklyDays for days per week. No reminders or specific weekdays."
+      },
+      "params": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "weeklyDays": { "type": "integer", "minimum": 1, "maximum": 7 },
+          "target": { "type": "number", "exclusiveMinimum": 0 },
+          "unit": { "type": "string", "maxLength": 32 },
+          "step": { "type": "number", "exclusiveMinimum": 0, "description": "Quick increment for a daily amount, default 1, up to 3 decimal places" }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      }
+    }]
+  },
   "background": "background.html",
   "settings": "settings.html"
 }

@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMonths, calendarYear, daysIn, editorDays, monthDays, monthOf, monthStats, monthWeeks } from "../src/month.ts";
+import { addMonths, calendarYear, daysIn, editorDays, monthDays, monthOf, monthStats, monthWeeks, pickerStart } from "../src/month.ts";
+
+test("the picker follows the visible month and prefers a selected day", () => {
+  const now = "2027-01-31";
+  assert.equal(pickerStart("2026-02", "2026-02-18", now), "2026-02-18");
+  assert.equal(pickerStart("2026-02", "2027-01-31", now), "2026-02-01");
+  assert.equal(pickerStart("2027-01", undefined, now), now);
+  assert.equal(pickerStart("2027-01", "2027-01-05", now), "2027-01-05");
+});
 
 test("manual year entry clamps complete years and cancels incomplete input", () => {
   const enter = (value: string) => calendarYear(value, "2020", "2026");

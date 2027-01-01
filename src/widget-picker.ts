@@ -169,7 +169,7 @@ export async function chooseWidgets(root: HTMLElement, args: Record<string, stri
 
   async function save() {
     if (busy) return;
-    if (!dirty()) return close();
+    if (!dirty() && !original.some(id => id && !active.has(id))) return close();
     busy = true;
     sync();
     try {

@@ -80,7 +80,7 @@ function validate(habits: Habit[]) {
     if (i.pauses !== undefined)
       check(
         Array.isArray(i.pauses) &&
-          i.pauses.every((p) => date(p.from) && (p.to === undefined || (date(p.to) && p.to >= p.from))),
+          i.pauses.every((p) => bool(p.archive) && date(p.from) && (p.to === undefined || (date(p.to) && p.to >= p.from))),
       );
     if (i.rules !== undefined) {
       check(Array.isArray(i.rules) && i.rules.length);

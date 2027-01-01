@@ -439,3 +439,65 @@ test("free count, maximum goals and disabled steps keep their existing rules", a
   delete item.goal!.step;
   await assert.rejects(increment(item, date));
 });
+
+test("retrying a failed card publish does not replay the increment", async () => {
+  const { card } = await setup();
+  await refreshCard();
+  const set = nt.cards.set;
+  let attempts = 0;
+  nt.cards.set = async (...args) => {
+    if (++attempts === 1) throw Error("offline");
+    return set(...args);
+  };
+  const action = card()!.html!.match(/data-action="(add:[^"]+)"/)![1];
+  await refreshCard({ card: "today", action });
+  assert.equal(attempts, 2);
+  assert.equal(logOf("h")[date].value, 1);
+  assert.ok(card()!.text.includes("1/≥8"));
+  await refreshCard({ card: "today", action }, 2);
+  assert.equal(logOf("h")[date].value, 3);
+});
+
+for (const name of ["today", "single"]) {
+  test(name + " refreshes an outdated amount after persistent publication failure", async () => {
+    const { db, card } = await setup();
+    if (name === "single") {
+      db.set(widgetKey, []);
+      db.set(singleKey, "h");
+      nt.cards.list = async () => card() ? [{ name, card: card()! }] : [];
+    }
+    await refreshCard();
+    const tap = () => refreshCard({ card: name, action: card()!.html!.match(/data-action="(add:[^"]+)"/)![1] });
+    const set = nt.cards.set;
+    nt.cards.set = async () => { throw Error("offline"); };
+    await assert.rejects(tap(), /offline/);
+    nt.cards.set = set;
+    await tap();
+    assert.equal(logOf("h")[date].value, 1);
+    assert.ok(card()!.text.includes("1/≥8"));
+    await tap();
+    assert.equal(logOf("h")[date].value, 2);
+  });
+}
+
+test("archiving unbinds both layouts without moving other slots or rebinding on restore", async () => {
+  const { db, item } = await setup();
+  db.set(singleKey, ["h", "", "b"]);
+  db.set(widgetKey, ["h"]);
+  const cards = new Map();
+  nt.cards.list = async () => [...cards].map(([name, card]) => ({ name, card }));
+  nt.cards.set = async (name, value) => {
+    const changes = typeof name === "string" ? { [name]: value } : name;
+    for (const [key, card] of Object.entries(changes)) card ? cards.set(key, card) : cards.delete(key);
+  };
+  await refreshCard();
+  assert.equal(cards.size, 3);
+  await updateItem(item, { archived: true });
+  await refreshCard();
+  assert.deepEqual(db.get(widgetKey), []);
+  assert.deepEqual((await selectedSingle()).slice(0, 3), ["", "", "b"]);
+  assert.deepEqual([...cards.keys()], ["single3"]);
+  await updateItem(item, { archived: false });
+  await refreshCard();
+  assert.deepEqual([...cards.keys()], ["single3"]);
+});

@@ -32,6 +32,78 @@ function memoryStore() {
   return data;
 }
 
+async function reloadDuring(save: () => Promise<void>) {
+  const keys = nt.storage.keys;
+  const gate = Promise.withResolvers<void>();
+  nt.storage.keys = async () => {
+    const snapshot = await keys();
+    await gate.promise;
+    return snapshot;
+  };
+  const loading = read();
+  try {
+    await save();
+  } finally {
+    nt.storage.keys = keys;
+    gate.resolve();
+  }
+  assert.equal(await loading, true);
+}
+
+test("an in-flight item read cannot undo an archive after it is saved", async () => {
+  const data = memoryStore();
+  data.set("item:h", { name: "Run", color: "chart-1", order: 1, createdAt: 1 });
+  await read();
+  const get = nt.storage.get;
+  const started = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  nt.storage.get = async key => {
+    const value = await get(key);
+    started.resolve();
+    await gate.promise;
+    return value;
+  };
+  const loading = read();
+  await started.promise;
+  await updateItem(live()[0], { archived: true });
+  gate.resolve();
+  await loading;
+  assert.equal(live()[0].archived, true);
+  assert.equal(live()[0].pauses?.[0].archive, true);
+});
+
+test("a stale reload cannot undo a saved check-in or resurrect a cleared one", async () => {
+  const data = memoryStore();
+  const date = "2026-09-29";
+  data.set("item:h", { name: "Run", color: "chart-1", order: 1, createdAt: 1 });
+  await read();
+  await reloadDuring(() => toggle("h", date));
+  assert.ok(doneOf("h").has(date));
+  await reloadDuring(() => toggle("h", date));
+  assert.equal(logOf("h")[date], undefined);
+  await read();
+  assert.equal(logOf("h")[date], undefined);
+  assert.equal(conflicts.size, 0);
+});
+
+test("a stale reload preserves increment ancestry and picks up remote edits", async () => {
+  const data = memoryStore();
+  const date = "2026-09-29";
+  data.set("item:h", { name: "Water", color: "chart-1", order: 1, createdAt: 1,
+    goal: { target: 2, max: false, unit: "cup", step: 1 } });
+  await read();
+  data.set("e:h:2026-09-28:remote", { value: 3 });
+  await reloadDuring(() => increment(live()[0], date));
+  assert.equal(logOf("h")[date]?.value, 1);
+  assert.equal(logOf("h")["2026-09-28"].value, 3);
+  await increment(live()[0], date);
+  assert.equal(logOf("h")[date].value, 2);
+  await read();
+  assert.equal(logOf("h")[date].value, 2);
+  assert.ok(doneOf("h").has(date));
+  assert.equal(conflicts.size, 0);
+});
+
 test("concurrent taps merge once, even with common ancestry, rapid taps, late sync and compaction", async () => {
   const data = memoryStore();
   const date = "2026-01-01";
