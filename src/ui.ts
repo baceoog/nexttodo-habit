@@ -39,6 +39,40 @@ export const statusName = (s: Status) =>
     future: tr("未来", "Future"),
   })[s];
 
+export async function safePick(open: () => Promise<string | null>) {
+  try {
+    return await open();
+  } catch {
+    nt.ui.toast(tr("无法打开选择器，请重试", "Could not open the picker. Try again."));
+    return null;
+  }
+}
+
+export async function pickGroup(at: HTMLElement, groups: string[], current: string) {
+  // NextTodo requires nonempty IDs, at most 100 choices and 100 characters per label.
+  const size = groups.length <= 99 ? 99 : 97;
+  const selected = groups.indexOf(current);
+  let offset = Math.floor(Math.max(0, selected) / size) * size;
+  while (at.isConnected) {
+    const all = tr("所有分组", "All groups");
+    const options = [{ value: "all", label: all }];
+    if (offset) options.push({ value: "prev", label: tr("‹ 上一页", "‹ Previous") });
+    groups.slice(offset, offset + size).forEach((name, i) => {
+      const chars = Array.from(name);
+      const label = chars.length > 100 ? chars.slice(0, 99).join("") + "…" : name === all ? "· " + name : name;
+      options.push({ value: String(offset + i), label });
+    });
+    if (offset + size < groups.length) options.push({ value: "next", label: tr("下一页 ›", "Next ›") });
+    const value = selected < 0 ? "all" : selected >= offset && selected < offset + size ? String(selected) : undefined;
+    const choice = await safePick(() => nt.ui.choose(options, { at, value }));
+    if (!at.isConnected || !options.some(option => option.value === choice)) return null;
+    if (choice === "next") offset += size;
+    else if (choice === "prev") offset -= size;
+    else return choice === "all" ? "" : groups[Number(choice)] ?? null;
+  }
+  return null;
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") {
   const e = document.createElement(tag);
   e.className = cls;

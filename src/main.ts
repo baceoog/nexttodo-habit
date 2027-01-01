@@ -20,7 +20,7 @@ import { effective, eventSummary, goalOn, habitDescription, manuallyPaused } fro
 import { hosted, hostDialog, journal, popup } from "./journal";
 import { importHabits, exportHabits } from "./transfer";
 import { checkinGoals, insights, milestones, noteCard } from "./insights";
-import { backButton, button, groupCard, describe, el, formattedText, mark, mousePan, roundButton, statusName, tr, week } from "./ui";
+import { backButton, button, groupCard, describe, el, formattedText, mark, mousePan, pickGroup, roundButton, statusName, tr, week } from "./ui";
 
 const root = document.querySelector("main")!;
 watchCardEdits();
@@ -308,14 +308,11 @@ function overview() {
     );
     return;
   }
-  const groups = [...new Set(items.map((item) => item.group).filter(Boolean))];
+  const groups = [...new Set(items.map(item => item.group).filter((name): name is string => !!name?.trim()))];
   if (groups.length) {
     const picker = button(group || tr("所有分组", "All groups"), async () => {
-      const value = await nt.ui.choose(
-        ["", ...groups].map((value) => ({ value: value!, label: value || tr("所有分组", "All groups") })),
-        { at: picker, value: group },
-      );
-      if (value !== null) {
+      const value = await pickGroup(picker, groups, group);
+      if (value !== null && value !== group) {
         group = value;
         draw();
       }

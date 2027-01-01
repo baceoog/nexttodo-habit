@@ -5,7 +5,7 @@ import { firstDay } from "./month";
 import { today } from "./date";
 import { revise, type Plan } from "./schedule";
 import { PALETTE, colorVar, addItem, logOf, live, removeItem, updateItem, type Item } from "./store";
-import { backButton, button, groupCard, el, say, textEditor, tr, week, zh } from "./ui";
+import { backButton, button, groupCard, el, safePick, say, textEditor, tr, week, zh } from "./ui";
 import { canRemind } from "./reminders";
 
 export function editor(root: HTMLElement, exit: () => void, item?: Item) {
@@ -183,7 +183,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     const label = tr("时间提醒", "Reminder time");
     const off = tr("关闭", "Off");
     const picker = button(reminder ?? off, async () => {
-      const time = await nt.ui.pickTime({ at: picker, value: reminder, optional: true });
+      const time = await safePick(() => nt.ui.pickTime({ at: picker, value: reminder, optional: true }));
       if (time === null) return;
       reminder = time || undefined;
       picker.textContent = reminder ?? off;
@@ -250,8 +250,8 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
     if (type === "free") {
       const row = el("div", "home-stat", tr("首页显示", "Show on home"));
       const picker = button(statLabels[homeStat], async () => {
-        const choice = await nt.ui.choose(homeStats.map(value => ({ value, label: statLabels[value] })),
-          { at: picker, value: homeStat });
+        const choice = await safePick(() => nt.ui.choose(homeStats.map(value => ({ value, label: statLabels[value] })),
+          { at: picker, value: homeStat }));
         const selected = homeStats.find(key => key === choice);
         if (!selected) return;
         homeStat = selected;
@@ -312,7 +312,7 @@ export function editor(root: HTMLElement, exit: () => void, item?: Item) {
   let automatic = item?.automatic ?? !item;
   const autoText = () => tr("自动 · 从首次记录计算", "Auto · first record");
   const start = button(automatic ? autoText() : from, async () => {
-    const date = await nt.ui.pickDate({ value: from });
+    const date = await safePick(() => nt.ui.pickDate({ value: from }));
     if (date && date <= today()) {
       automatic = false;
       start.textContent = from = date < firstDay ? firstDay : date;
